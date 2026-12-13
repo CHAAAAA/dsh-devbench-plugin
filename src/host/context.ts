@@ -32,8 +32,20 @@ export interface ToolDefinition {
   execute(args: Record<string, unknown>, execution?: ToolExecution): Promise<ToolResult>
 }
 
+/** One user-defined slash command registered into the Host command catalog. */
+export interface CustomCommandDefinition {
+  name: string
+  description: string
+  input?: { hint: string }
+  handler(invocation: {
+    agent: { followup(message: unknown): void }
+    rawInput: string
+  }): { kind: 'success' | 'error'; text: string }
+}
+
 export interface HostContext {
   effect(callback: () => Dispose, name: string): void
+  commands: { register(definition: CustomCommandDefinition): Dispose }
   webServer: {
     register(options: {
       kind: 'prefix'

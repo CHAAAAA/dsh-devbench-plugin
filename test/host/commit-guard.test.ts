@@ -1,5 +1,5 @@
 /**
- * TOCTOU guard for project/worktree commits: the confirmed preview snapshot must
+ * TOCTOU guard for project commits: the confirmed preview snapshot must
  * still describe the staged index at commit time. A write landing between the
  * confirmation snapshot and `git add -A` aborts the commit and restores the
  * previous index instead of committing content the user never saw.

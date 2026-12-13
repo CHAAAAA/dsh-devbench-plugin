@@ -21,7 +21,6 @@ import {
 } from '../../ui/icons.js'
 function selectSessionsSnapshot(snapshot) { return snapshot }
 const EMPTY_FILES = { loading: false, error: '', data: null, seq: 0 }
-const EMPTY_WORKTREE = { enabled: false, exists: false, path: '', branch: '', base: '' }
 const STATUS_ORDER = ['new', 'running', 'done', 'archived', 'cancelled']
 const CONFIRM_STATUSES = ['done', 'cancelled', 'archived']
 const DRAFT_STORAGE_PREFIX = 'devbench:requirement-draft:v1:'
@@ -98,9 +97,6 @@ export function DetailView(props) {
   const [deleteError, setDeleteError] = useState('')
   const [busy, setBusy] = useState(false)
   const [worktreeBusy, setWorktreeBusy] = useState(false)
-  const [removeWorktreeOpen, setRemoveWorktreeOpen] = useState(false)
-  const [removeWorktreeBusy, setRemoveWorktreeBusy] = useState(false)
-  const [removeWorktreeError, setRemoveWorktreeError] = useState('')
   const [markdownModalOpen, setMarkdownModalOpen] = useState(false)
   const [markdownModalFullscreen, setMarkdownModalFullscreen] = useState(false)
   const [markdownHelpOpen, setMarkdownHelpOpen] = useState(false)
@@ -126,7 +122,6 @@ export function DetailView(props) {
   const deleteBusyRef = useRef(false)
   const fileBusyRef = useRef(false)
   const worktreeBusyRef = useRef(false)
-  const removeWorktreeBusyRef = useRef(false)
   const favoriteBusyRef = useRef(false)
   const guardRef = useRef(null)
   const draftTimerRef = useRef(null)
@@ -761,19 +756,6 @@ export function DetailView(props) {
     }
     return null
   }
-  function activeWorktreeTaskFor() {
-    const requirementTask = activeRequirementTaskFor()
-    if (requirementTask !== null) return requirementTask
-    for (let index = 0; index < tasks.length; index += 1) {
-      const task = tasks[index]
-      if (!task || !isActiveTask(task)) continue
-      if (typeof task.worktreePath === 'string' && task.worktreePath !== '' &&
-          typeof worktreePath === 'string' && worktreePath !== '' && task.worktreePath === worktreePath) {
-        return task
-      }
-    }
-    return null
-  }
   function findRunningSessionId(activeTask) {
     if (!data) return null
     const requirement = data.requirement || {}
@@ -959,10 +941,6 @@ export function DetailView(props) {
       pushToast('error', errorText(err))
     })
   }
-  function refreshDetailAfterWorktree() {
-    reloadDetail().catch(function () { pushToast('error', t('common.refreshFailed')) })
-    reloadState().catch(function () { pushToast('error', t('common.refreshFailed')) })
-  }
   function toggleWorktree(event) {
     if (worktreeBusyRef.current || executeBusy || saving || activeRequirementTaskFor() !== null) return
     const enabled = event.target.checked === true
@@ -973,55 +951,12 @@ export function DetailView(props) {
       worktreeBusyRef.current = false
       setWorktreeBusy(false)
       pushToast('info', enabled ? t('detail.worktree.enabled') : t('detail.worktree.disabled'))
-      refreshDetailAfterWorktree()
+      reloadDetail().catch(function () { pushToast('error', t('common.refreshFailed')) })
+      reloadState().catch(function () { pushToast('error', t('common.refreshFailed')) })
     }, function (err) {
       worktreeBusyRef.current = false
       setWorktreeBusy(false)
       setError(errorText(err))
-    })
-  }
-  function revealWorktree() {
-    if (worktreeBusyRef.current || removeWorktreeBusyRef.current) return
-    worktreeBusyRef.current = true
-    setWorktreeBusy(true)
-    setError('')
-    api.revealRequirementWorktree({ workspaceId: sel.workspaceId, id: sel.id }).then(function () {
-      worktreeBusyRef.current = false
-      setWorktreeBusy(false)
-    }, function (err) {
-      worktreeBusyRef.current = false
-      setWorktreeBusy(false)
-      setError(errorText(err))
-    })
-  }
-  function requestRemoveWorktree() {
-    if (worktreeBusyRef.current || removeWorktreeBusyRef.current) return
-    if (activeWorktreeTaskFor() !== null) {
-      pushToast('info', t('detail.worktree.remove.blockedActive'))
-      return
-    }
-    setRemoveWorktreeError('')
-    setRemoveWorktreeOpen(true)
-  }
-  function confirmRemoveWorktree() {
-    if (removeWorktreeBusyRef.current) return
-    if (activeWorktreeTaskFor() !== null) {
-      setRemoveWorktreeError(t('detail.worktree.remove.blockedActive'))
-      return
-    }
-    removeWorktreeBusyRef.current = true
-    setRemoveWorktreeBusy(true)
-    setRemoveWorktreeError('')
-    api.removeRequirementWorktree({ workspaceId: sel.workspaceId, id: sel.id }).then(function () {
-      removeWorktreeBusyRef.current = false
-      setRemoveWorktreeBusy(false)
-      setRemoveWorktreeOpen(false)
-      pushToast('info', t('detail.worktree.removed'))
-      refreshDetailAfterWorktree()
-    }, function (err) {
-      removeWorktreeBusyRef.current = false
-      setRemoveWorktreeBusy(false)
-      setRemoveWorktreeError(errorText(err))
     })
   }
   function switchTab(nextTab) {
@@ -1076,15 +1011,10 @@ export function DetailView(props) {
   }
   const summary = data.requirement || {}
   const detailError = detail && detail.error ? detail.error : ''
-  const worktree = data.worktree || EMPTY_WORKTREE
-  const worktreeEnabled = worktree.enabled === true
-  const worktreeExists = worktree.exists === true
-  const worktreePath = typeof worktree.path === 'string' ? worktree.path : ''
-  const worktreeBranch = typeof worktree.branch === 'string' ? worktree.branch : ''
-  const worktreeBase = typeof worktree.base === 'string' ? worktree.base : ''
+  // The requirement only keeps a preference: DSH creates and owns the worktree.
+  const worktreeEnabled = summary.worktree === true
   const sessionIds = Array.isArray(summary.sessions) ? summary.sessions : []
   const activeRequirementTask = activeRequirementTaskFor()
-  const activeWorktreeTask = activeWorktreeTaskFor()
   const requirementRunning = summary.status === 'running'
   const hardDisabled = executeBusy || discussBusy || fileTreeBusy
   const destructiveDisabled = saving || hardDisabled
@@ -1282,11 +1212,6 @@ export function DetailView(props) {
           onUnlink() { if (!destructiveDisabled && typeof props.onUnlinkSession === 'function') props.onUnlinkSession(summary, sessionId) },
         })
       }))
-  function worktreeRowView(rowKey, label, value) {
-    return h('div', { className: 'devbench-worktree-row', key: rowKey },
-      h('span', { className: 'devbench-worktree-label' }, label),
-      value)
-  }
   const worktreeSection = h('div', { className: 'devbench-section' },
     h('div', { className: 'devbench-section-title' }, t('detail.worktree')),
     h('label', { className: 'devbench-worktree-toggle' },
@@ -1298,39 +1223,7 @@ export function DetailView(props) {
       }),
       h('span', null, t('detail.worktree.enable')),
       worktreeBusy ? h('span', { className: 'devbench-muted' }, t('detail.worktree.toggleBusy')) : null),
-    h('div', { className: 'devbench-hint' }, t('detail.worktree.hint')),
-    activeRequirementTask !== null
-      ? h('div', { className: 'devbench-hint' }, t('detail.worktree.remove.activeNote'))
-      : null,
-    worktreeEnabled
-      ? h('div', { className: 'devbench-worktree-card' },
-        worktreeRowView('path', t('detail.worktree.path'),
-          h('span', { className: 'devbench-worktree-value', title: worktreePath }, worktreePath || '-')),
-        worktreeRowView('branch', t('detail.worktree.branch'),
-          h('span', { className: 'devbench-worktree-value' }, worktreeBranch || '-')),
-        worktreeBase !== ''
-          ? worktreeRowView('base', t('detail.worktree.base'),
-            h('span', { className: 'devbench-worktree-value' }, worktreeBase))
-          : null,
-        h('div', { className: 'devbench-worktree-row', key: 'status' },
-          h('span', { className: 'devbench-worktree-label' }, ''),
-          h('span', { className: 'devbench-pill' + (worktreeExists ? ' succeeded' : '') },
-            worktreeExists ? t('detail.worktree.created') : t('detail.worktree.notCreated'))),
-        worktreeExists
-          ? h('div', { className: 'devbench-worktree-actions', key: 'actions' },
-            h('button', {
-              className: 'devbench-btn',
-              disabled: worktreeBusy || removeWorktreeBusy,
-              onClick: revealWorktree,
-            }, t('detail.worktree.reveal')),
-            h('button', {
-              className: 'devbench-btn ghost danger',
-              disabled: worktreeBusy || removeWorktreeBusy || activeWorktreeTask !== null,
-              title: activeWorktreeTask !== null ? t('detail.worktree.remove.blockedActive') : t('detail.worktree.remove'),
-              onClick: requestRemoveWorktree,
-            }, removeWorktreeBusy ? t('detail.worktree.removing') : t('detail.worktree.remove')))
-          : null)
-      : null)
+    h('div', { className: 'devbench-hint' }, t('detail.worktree.hint')))
   const requirementCommits = Array.isArray(summary.commits) ? summary.commits : []
   const commitsSection = h('div', { className: 'devbench-section' },
     h('div', { className: 'devbench-section-title' },
@@ -1464,27 +1357,7 @@ export function DetailView(props) {
       dirty
         ? h('div', { className: 'devbench-hint' }, t('detail.discardDraft.body'))
         : null,
-      worktreeEnabled && worktreeBranch !== ''
-        ? h('div', { className: 'devbench-hint' }, t('detail.delete.impactWorktree', { branch: worktreeBranch }))
-        : null,
       deleteError ? h(Banner, { kind: 'error' }, deleteError) : null))
-    : null
-  const removeWorktreeElement = removeWorktreeOpen
-    ? h(Modal, {
-      t: t,
-      title: t('detail.worktree.remove.title'),
-      danger: true,
-      confirmText: removeWorktreeBusy ? t('detail.worktree.removing') : t('action.delete'),
-      confirmDisabled: removeWorktreeBusy || activeWorktreeTask !== null,
-      onCancel() { if (!removeWorktreeBusy) setRemoveWorktreeOpen(false) },
-      onConfirm: confirmRemoveWorktree,
-    }, h('div', { className: 'devbench-flexcol' },
-      h('div', { className: 'devbench-hint' },
-        t('detail.worktree.remove.body', { path: worktreePath, branch: worktreeBranch })),
-      activeWorktreeTask !== null
-        ? h('div', { className: 'devbench-hint' }, t('detail.worktree.remove.activeNote'))
-        : null,
-      removeWorktreeError ? h(Banner, { kind: 'error' }, removeWorktreeError) : null))
     : null
   const tabContent = tab === 'doc' ? docContent : filesTab
   const linkedCommits = Array.isArray(summary.commits) ? summary.commits : []
@@ -1658,7 +1531,6 @@ export function DetailView(props) {
     foot,
     fileModalElement,
     deleteRequirementElement,
-    removeWorktreeElement,
     commitPickerElement,
     markdownHelpElement,
     markdownModalElement)

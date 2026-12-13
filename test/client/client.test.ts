@@ -57,20 +57,16 @@ test('i18n keys stay aligned', function () {
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
   assert.equal(zh['detail.serverChanged'].length > 0, true)
   assert.equal(en['common.refreshFailed'].length > 0, true)
-  assert.equal(zh['project.tab.worktrees'], '工作树')
-  assert.equal(en['project.tab.worktrees'], 'Worktrees')
+  assert.equal(zh['detail.worktree.enable'].indexOf('工作树') >= 0, true)
+  assert.equal(en['detail.worktree.enable'].indexOf('worktree') >= 0, true)
   assert.equal(zh['detail.commits'].length > 0, true)
   assert.equal(en['tabs.commits.files'].length > 0, true)
   assert.equal(zh['tabs.commits.diffTree'].length > 0, true)
   assert.equal(en['tabs.commits.emptyDiff'].length > 0, true)
   assert.equal(zh['project.open.vscode'].length > 0, true)
-  assert.equal(zh['project.commit.confirm.worktreeHint'].indexOf('{branch}') >= 0, true)
-  assert.equal(zh['project.worktrees.pushNoRemote'].length > 0, true)
-  assert.equal(en['project.worktrees.commitSuccess'].indexOf('{short}') >= 0, true)
-  assert.equal(zh['project.worktrees.remove'].length > 0, true)
-  assert.equal(zh['project.worktrees.removeBody'].indexOf('{path}') >= 0, true)
-  assert.equal(en['project.worktrees.removeBody'].indexOf('{branch}') >= 0, true)
-  assert.equal(zh['project.worktrees.removed'].length > 0, true)
+  assert.equal(zh['detail.worktree.hint'].indexOf('enter_worktree') >= 0, true)
+  assert.equal(en['detail.worktree.hint'].indexOf('DSH worktree') >= 0, true)
+  assert.equal(zh['new.worktree'].indexOf('DSH') >= 0, true)
   assert.equal(zh['project.commit.confirm.hint'].indexOf('不会自动创建评审任务') >= 0, true)
   assert.equal(en['project.commit.confirm.hint'].indexOf('No review task is created automatically') >= 0, true)
   assert.equal(zh['list.loadMore'].indexOf('{count}') >= 0, true)
@@ -131,7 +127,7 @@ test('i18n keys stay aligned', function () {
   // REQ-20261028-003: configurable AI commit prompt template copy.
   assert.equal(zh['settings.commitTemplate'], '提交提示词模板')
   assert.equal(en['settings.commitTemplate'], 'Commit prompt template')
-  assert.equal(zh['settings.commitTemplate.hint'].indexOf('{worktreeInfo}') >= 0, true)
+  assert.equal(zh['settings.commitTemplate.hint'].indexOf('{projectPath}') >= 0, true)
   assert.equal(en['settings.commitTemplate.hint'].indexOf('{changedFiles}') >= 0, true)
   assert.equal(zh['settings.commitTemplate.hint'].indexOf('{diffText}') >= 0, true)
   assert.equal(zh['settings.commitTemplate.reset'], '恢复默认')
@@ -530,9 +526,8 @@ test('UI races preserve the latest view and serialize requirement execution', as
       updatedAt: '2026-01-01T00:00:00.000Z', sessions: [], commits: [], worktree: false, favorite: false,
     }
     const second = { ...first, id: 'REQ-2', title: 'Second' }
-    const worktree = { enabled: false, exists: false, path: '', branch: '', base: '' }
     // Exercise both session locations and a rejected session creation.
-    for (const mode of ['workspace', 'worktree', 'failed'] as const) {
+    for (const mode of ['workspace', 'failed'] as const) {
       const events: string[] = []
       const posts: Array<{ path: string; body: Record<string, unknown> }> = []
       const locations: Array<{ workspaceId: string } | { cwd: string }> = []
@@ -541,7 +536,7 @@ test('UI races preserve the latest view and serialize requirement execution', as
       const draftSave = deferred<void>()
       const session = deferred<Awaited<ReturnType<ClientContext['sessions']['create']>>>()
       const reload = deferred<void>()
-      let detail: RequirementDetail = { requirement: { ...second }, body: 'Second body', files: [], worktree }
+      let detail: RequirementDetail = { requirement: { ...second }, body: 'Second body', files: [] }
       const ctx: ClientContext = {
         effect(callback) { callback() },
         locale: { bind: () => t, register: () => () => {} },
@@ -579,7 +574,7 @@ test('UI races preserve the latest view and serialize requirement execution', as
         }
         if (path === '/requirement/execute') {
           events.push('execute')
-          return { prompt: 'Execute second', worktree: { ...worktree, enabled: mode === 'worktree' }, cwd: '/tmp/worktree' }
+          return { prompt: 'Execute second' }
         }
         if (path === '/requirement/link-session') {
           events.push('link')
@@ -607,7 +602,7 @@ test('UI races preserve the latest view and serialize requirement execution', as
             node.props.role === 'button' && textOf(node).includes('Second')).props.onClick()
         })
         assert.ok(textOf(nodes()).includes('Second body'))
-        await act(async () => { oldDetail.resolve({ requirement: first, body: 'Old first body', files: [], worktree }) })
+        await act(async () => { oldDetail.resolve({ requirement: first, body: 'Old first body', files: [] }) })
         assert.equal(textOf(nodes()).includes('Old first body'), false)
         assert.ok(textOf(nodes()).includes('Second body'))
       }
@@ -621,7 +616,7 @@ test('UI races preserve the latest view and serialize requirement execution', as
       assert.equal(posts[0].body.body, 'Edited second body')
       await act(async () => { draftSave.resolve() })
       await waitFor(() => locations.length === 1, 'session creation follows the draft save')
-      assert.deepEqual(locations, [mode === 'worktree' ? { cwd: '/tmp/worktree' } : { workspaceId: 'w1' }])
+      assert.deepEqual(locations, [{ workspaceId: 'w1' }])
       assert.deepEqual(events, ['save-draft', 'saved-draft', 'execute', 'create-session'])
       await act(async () => {
         if (mode === 'failed') session.reject(new Error('Session creation failed'))

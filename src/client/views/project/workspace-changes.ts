@@ -145,7 +145,7 @@ export function WorkspaceChangesPanel(props) {
   if (canCommit === false) {
     if (activeCommitTask !== null) commitTitle = t('project.ai.commitActive')
     else if (detached) commitTitle = t('tabs.overview.workspace.detached')
-    else if (hasChanges === false) commitTitle = t('project.worktrees.noChanges')
+    else if (hasChanges === false) commitTitle = t('project.ai.clean')
     else if (committing) commitTitle = t('tabs.overview.manualCommitting')
     else if (busy !== '') {
       commitTitle = busy === 'pull' ? t('tabs.overview.pulling') : t('tabs.overview.pushing')

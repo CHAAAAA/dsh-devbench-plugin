@@ -13,7 +13,6 @@ import { gitInfo, gitAvailable } from '../integrations/git.js'
 import { scanRequirements } from '../domain/requirements.js'
 import { ACTIVE_TASK_STATUSES, readTasks } from '../storage/tasks.js'
 import { deriveRequirementTaskRecords } from './requirement-tasks.js'
-import { defaultWorktreeRoot } from '../storage/config.js'
 import {
   getWorkspaceEntry,
   readMapping,
@@ -94,9 +93,8 @@ export async function buildState(ctx: HostContext, config: ConfigDto): Promise<S
       defaultOrganizePromptTemplate: DEFAULT_ORGANIZE_PROMPT_TEMPLATE,
       discussionPromptTemplate: config.discussionPromptTemplate,
       defaultDiscussionPromptTemplate: DEFAULT_DISCUSSION_PROMPT_TEMPLATE,
-      worktreeRoot: config.worktreeRoot || '',
-      defaultWorktreeRoot: defaultWorktreeRoot(),
       autoOpenSidebar: config.autoOpenSidebar === true,
+      customCommands: config.customCommands,
     },
     workspaces: workspaceDtos,
   }

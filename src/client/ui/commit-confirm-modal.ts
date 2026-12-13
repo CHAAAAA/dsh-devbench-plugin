@@ -35,16 +35,8 @@ export function CommitConfirmModal(props) {
   const message = typeof modal.message === 'string' ? modal.message : ''
   const trimmed = message.trim()
   const files = changedFiles(task)
-  const worktreePath = task.worktreePath ? String(task.worktreePath) : ''
-  const worktreeBranch = task.worktreeBranch ? String(task.worktreeBranch) : ''
-  const isWorktree = worktreePath !== '' || worktreeBranch !== ''
   const projectTitle = props.projectTitle ? String(props.projectTitle) : String(task.projectTitle || '')
   const projectPath = props.projectPath ? String(props.projectPath) : String(task.projectPath || '')
-  // A worktree commit must show its own devbench branch, never the project's
-  // current branch (props.branch is the project branch).
-  const branch = isWorktree && worktreeBranch !== ''
-    ? worktreeBranch
-    : (props.branch ? String(props.branch) : '')
   const head = shortHash(task.baseHead || task.commitHash)
   const busy = modal.busy === true
   const cancelling = modal.cancelling === true
@@ -97,7 +89,6 @@ export function CommitConfirmModal(props) {
   const info = [
     infoRow(t('project.commit.project'), projectTitle || '-', false, 'project'),
     projectPath !== '' ? infoRow(t('project.commit.path'), projectPath, true, 'path') : null,
-    branch !== '' ? infoRow(t('project.worktrees.branch'), branch, true, 'branch') : null,
     head !== '' ? infoRow(t('project.commit.head'), head, true, 'head') : null,
     String(task.id || '') !== '' ? infoRow(t('project.commit.taskLabel'), String(task.id), true, 'task') : null,
   ]
@@ -142,17 +133,9 @@ export function CommitConfirmModal(props) {
   },
   h('div', { className: 'devbench-flexcol' },
     h('div', { className: 'devbench-inline', style: { gap: '8px' } },
-      h('span', { className: 'devbench-pill awaiting_confirmation' }, t('status.awaiting_confirmation')),
-      isWorktree
-        ? h('span', { className: 'devbench-pill running' }, t('project.worktrees.branch') + ': ' + (worktreeBranch || '-'))
-        : null),
+      h('span', { className: 'devbench-pill awaiting_confirmation' }, t('status.awaiting_confirmation'))),
     info,
-    isWorktree
-      ? h('div', { className: 'devbench-hint' }, t('project.commit.confirm.worktreeHint', { branch: worktreeBranch || t('project.noBranch') }))
-      : h('div', { className: 'devbench-hint' }, t('project.commit.confirm.hint')),
-    worktreePath !== ''
-      ? h('div', { className: 'devbench-commit-target devbench-mono', title: worktreePath }, worktreePath)
-      : null,
+    h('div', { className: 'devbench-hint' }, t('project.commit.confirm.hint')),
     h('div', { className: 'devbench-hint' }, t('project.commit.confirm.recheck')),
     h('div', { className: 'devbench-hint' }, t('project.commit.dismissHint')),
     h('div', { className: 'devbench-inline', style: { justifyContent: 'space-between', alignItems: 'baseline' } },

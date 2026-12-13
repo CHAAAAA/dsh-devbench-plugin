@@ -13,7 +13,6 @@
 import { withKeyLock } from '../shared/atomic.js'
 import { errorMessage } from '../errors.js'
 import { messages } from '../messages/index.js'
-import { describeRequirementWorktree } from '../domain/worktrees.js'
 import { scanRequirements } from '../domain/requirements.js'
 import {
   createTask,
@@ -70,37 +69,25 @@ export async function listWorkspaceRequirementSummaries(config, workspaceId) {
   return scanRequirements(folder, workspaceId)
 }
 
-/** Project path recorded on a requirement task: its worktree when one exists. */
-async function requirementTaskProjectPath(config, workspace, requirement) {
-  const workspacePath = typeof workspace.path === 'string' ? workspace.path : ''
-  const worktree = await describeRequirementWorktree(config, workspace, requirement)
-    .catch(function () { return null })
-  if (worktree !== null && worktree.exists === true &&
-      typeof worktree.path === 'string' && worktree.path.length > 0) {
-    return worktree.path
-  }
-  return workspacePath
-}
-
 /**
  * Record one requirement execution session as a running `requirement` task.
  * Idempotent per session id: the same session never yields two task records.
  *
  * @param ctx - plugin context owning the live agent registry.
- * @param config - plugin config carrying the requirement root.
  * @param workspace - registered DSH workspace owning the requirement.
  * @param requirement - `findRequirementInWorkspace()` result to record.
  * @param sessionId - DSH session created by the requirement execute flow.
  * @returns the task DTO.
  */
-export function recordRequirementTask(ctx, config, workspace, requirement, sessionId) {
+export function recordRequirementTask(ctx, workspace, requirement, sessionId) {
   // Serialize the check-then-create per session: two concurrent reports of the
   // same session must produce exactly one task record.
   return withKeyLock('requirement-task:' + sessionId, async function () {
     const tasks = await readTasks()
     const recorded = recordedSessionTask(tasks, sessionId)
     if (recorded !== null) return toTaskDto(recorded)
-    const projectPath = await requirementTaskProjectPath(config, workspace, requirement)
+    // Worktrees are native session state now: the task always runs in the project.
+    const projectPath = typeof workspace.path === 'string' ? workspace.path : ''
     const task = await createTask({
       kind: 'requirement',
       status: 'running',

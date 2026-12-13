@@ -1,8 +1,8 @@
 /**
  * Host safety hardening regression tests (P0/P1 of the UX implementation contract):
- * task-kind restrictions, active-task delete/worktree guards, worktree-gone,
- * markRunning semantics, expectedUpdatedAt conflicts, per-session task dedupe,
- * worktreeRoot guard, and corrupt task storage degradation.
+ * task-kind restrictions, active-task delete guards, markRunning semantics,
+ * expectedUpdatedAt conflicts, per-session task dedupe, and corrupt task storage
+ * degradation.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,10 +14,7 @@ import {
   expectOk,
   initWorkspace,
   makeWorkspace,
-  waitForTaskStatus,
 } from './helpers.js'
-import { createProjectAgentServices } from './fake-agents.js'
-import { git, makeGitProject } from './project-helpers.js'
 import {
   createTask,
   readTasks,
@@ -30,12 +27,11 @@ function delay(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms) })
 }
 
-async function createReq(harness: any, workspaceId: any, title: any, worktree?: any) {
+async function createReq(harness: any, workspaceId: any, title: any) {
   const created = expectOk(await harness.request('POST', '/requirement/create', {
     workspaceId,
     title,
     body: '# ' + title + '\n',
-    worktree: worktree === true,
   }))
   return created.requirement
 }
@@ -47,33 +43,6 @@ async function setupPlainRequirement() {
   await configureRoot(harness, path.join(harness.tempRoot, 'requirements-root'))
   await initWorkspace(harness, 'w1')
   return { harness, workspace }
-}
-
-async function setupGitRequirement(options: any = {}) {
-  let harness = null
-  const fake = createProjectAgentServices(function () { return harness })
-  harness = await createHarness([], { services: fake.services })
-  const project = await makeGitProject(harness, {
-    commits: 1,
-    title: options.title || 'Safety Project',
-  })
-  await configureRoot(harness, path.join(harness.tempRoot, 'requirements-root'))
-  await initWorkspace(harness, project.workspaceId)
-  const requirement = await createReq(harness, project.workspaceId, options.requirementTitle || 'Safety Requirement', true)
-  const executed = expectOk(await harness.request('POST', '/requirement/execute', {
-    workspaceId: project.workspaceId,
-    id: requirement.id,
-    markRunning: false,
-  }))
-  return { harness, project, requirement, executed, fake }
-}
-
-async function requirementWorktreePath(projectPath, requirementId) {
-  const result = await git(projectPath, ['worktree', 'list', '--porcelain'])
-  const line = result.stdout.split('\n').find(function (item) {
-    return item.startsWith('worktree ') && item.includes(requirementId)
-  })
-  return line === undefined ? '' : line.slice('worktree '.length).trim()
 }
 
 test('task cancel and retry reject requirement tasks with task-kind-mismatch', async function () {
@@ -163,100 +132,6 @@ test('requirement delete is blocked while one of its tasks is active', async fun
     const value = expectOk(response)
     assert.equal(value.deleted, true)
     assert.equal(value.filesPreserved, true)
-  } finally {
-    await harness.close()
-  }
-})
-
-test('requirement worktree removal is blocked while a requirement task is running', async function () {
-  const { harness, project, requirement, executed } = await setupGitRequirement()
-  try {
-    const task = await createTask({
-      kind: 'requirement',
-      status: 'running',
-      workspaceId: project.workspaceId,
-      projectPath: executed.cwd,
-      requirementId: requirement.id,
-    })
-    const response = await harness.request('POST', '/requirement/worktree/remove', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    })
-    assert.equal(response.status, 409)
-    assert.equal(response.data.error.code, 'worktree-in-use')
-    assert.equal(response.data.error.message, messages.worktreeInUse)
-    await fsp.access(executed.cwd)
-
-    await updateTask(task.id, project.workspaceId, function () { return { status: 'succeeded' } })
-    const removed = expectOk(await harness.request('POST', '/requirement/worktree/remove', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    }))
-    assert.equal(removed.removed, true)
-  } finally {
-    await harness.close()
-  }
-})
-
-test('project worktree removal is blocked while its commit task awaits confirmation', async function () {
-  const { harness, project, requirement, executed } = await setupGitRequirement()
-  try {
-    await fsp.writeFile(path.join(executed.cwd, 'pending.txt'), 'pending\n')
-    const preview = expectOk(await harness.request('POST', '/project/worktree/commit/preview', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    }))
-    await waitForTaskStatus(harness, project.workspaceId, preview.task.id, ['awaiting_confirmation'])
-
-    let response = await harness.request('POST', '/project/worktree/remove', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    })
-    assert.equal(response.status, 409)
-    assert.equal(response.data.error.code, 'worktree-in-use')
-
-    expectOk(await harness.request('POST', '/project/task/cancel', {
-      workspaceId: project.workspaceId,
-      taskId: preview.task.id,
-    }))
-    await harness.waitTask(preview.task.id)
-    await git(executed.cwd, ['add', '-A'])
-    await git(executed.cwd, ['commit', '-m', 'manual commit'])
-    response = await harness.request('POST', '/project/worktree/remove', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    })
-    assert.equal(response.status, 200)
-    assert.equal(response.data.value.removed, true)
-  } finally {
-    await harness.close()
-  }
-})
-
-test('confirming a worktree commit whose worktree vanished fails the task with worktree-gone', async function () {
-  const { harness, project, requirement, executed } = await setupGitRequirement()
-  try {
-    await fsp.writeFile(path.join(executed.cwd, 'gone.txt'), 'gone\n')
-    const preview = expectOk(await harness.request('POST', '/project/worktree/commit/preview', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    }))
-    await waitForTaskStatus(harness, project.workspaceId, preview.task.id, ['awaiting_confirmation'])
-    const registered = await requirementWorktreePath(project.projectPath, requirement.id)
-    assert.notEqual(registered, '')
-    await git(project.projectPath, ['worktree', 'remove', '--force', registered])
-
-    const response = await harness.request('POST', '/project/worktree/commit/confirm', {
-      workspaceId: project.workspaceId,
-      taskId: preview.task.id,
-    })
-    assert.equal(response.status, 404)
-    assert.equal(response.data.error.code, 'worktree-gone')
-    const tasks = expectOk(await harness.request('GET',
-      '/project/tasks?workspaceId=' + encodeURIComponent(project.workspaceId))).tasks
-    const failed = tasks.find(function (task) { return task.id === preview.task.id })
-    assert.equal(failed.status, 'failed')
-    assert.equal(failed.error, messages.worktreeGone)
   } finally {
     await harness.close()
   }
@@ -384,46 +259,6 @@ test('recordRequirementTask deduplicates concurrent reports of one session', asy
     const tasks = await readTasks()
     const matching = tasks.filter(function (task) { return task.sessionId === sessionId })
     assert.equal(matching.length, 1)
-  } finally {
-    await harness.close()
-  }
-})
-
-test('config rejects worktreeRoot changes while plugin worktrees exist', async function () {
-  const { harness, project, requirement } = await setupGitRequirement()
-  try {
-    const newRoot = path.join(harness.tempRoot, 'other-worktrees')
-    let response = await harness.request('POST', '/config', { worktreeRoot: newRoot })
-    assert.equal(response.status, 409)
-    assert.equal(response.data.error.code, 'worktree-root-in-use')
-    assert.equal(response.data.error.message, messages.worktreeRootInUse)
-
-    expectOk(await harness.request('POST', '/requirement/worktree/remove', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    }))
-    response = await harness.request('POST', '/config', { worktreeRoot: newRoot })
-    let state = expectOk(response)
-    assert.equal(path.isAbsolute(state.config.worktreeRoot), true)
-
-    // A worktree created under the custom root blocks clearing it back to default.
-    const executed = expectOk(await harness.request('POST', '/requirement/execute', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-      markRunning: false,
-    }))
-    assert.equal(executed.worktree.exists, true)
-    response = await harness.request('POST', '/config', { worktreeRoot: '' })
-    assert.equal(response.status, 409)
-    assert.equal(response.data.error.code, 'worktree-root-in-use')
-
-    expectOk(await harness.request('POST', '/requirement/worktree/remove', {
-      workspaceId: project.workspaceId,
-      id: requirement.id,
-    }))
-    response = await harness.request('POST', '/config', { worktreeRoot: '' })
-    state = expectOk(response)
-    assert.equal(state.config.worktreeRoot, '')
   } finally {
     await harness.close()
   }

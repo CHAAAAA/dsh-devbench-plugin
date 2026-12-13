@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
-import { findPluginWorktree } from '../domain/worktrees.js'
 import { ApiError, apiError, errorMessage } from '../errors.js'
 import { messages } from '../messages/index.js'
 import { getRegisteredWorkspace } from './projects.js'
@@ -121,23 +120,25 @@ export {
  * attached to the registered workspace.
  *
  * DSH `workspace.attachSession()` validates that the session header cwd equals
- * the workspace path exactly. A worktree commit task runs in a directory
- * outside the project (its cwd is the plugin worktree), so attaching would be
- * rejected and fail the whole task. Such sessions stay unattached and DSH lists
- * them under its "Ungrouped" group; the task panel/home still opens them by id.
- * Tasks on the project root itself keep the attachment so their conversation
- * shows under the workspace.
+ * the workspace path exactly. New tasks always run in the project, so they
+ * attach. A task recorded before native worktrees can still point at a plugin
+ * worktree outside the project: it keeps that directory and stays unattached so
+ * DSH lists it under "Ungrouped" while the task panel still opens it by id.
  */
 async function resolveTaskProject(ctx, task) {
   const workspace = getRegisteredWorkspace(ctx, task.workspaceId)
   const real = await fsp.realpath(workspace.path)
   if (real === task.projectPath) return { projectPath: real, attach: true }
-  const config = await readConfig()
-  const found = await findPluginWorktree(config, workspace, task.projectPath)
-  if (found === null) {
-    throw apiError(409, 'task-project-mismatch', messages.projectPathMismatch)
+  const legacyPath = typeof task.projectPath === 'string' ? task.projectPath : ''
+  if (legacyPath.length > 0) {
+    try {
+      const stat = await fsp.stat(legacyPath)
+      if (stat.isDirectory()) return { projectPath: legacyPath, attach: false }
+    } catch {
+      // Fall through: the recorded directory is gone, so the task cannot run.
+    }
   }
-  return { projectPath: found.path, attach: false }
+  throw apiError(409, 'task-project-mismatch', messages.projectPathMismatch)
 }
 
 async function attachTaskSession(ctx, workspaceId, sessionId) {
@@ -191,7 +192,7 @@ async function runTask(ctx, taskId) {
     if (target.attach) {
       await attachTaskSession(ctx, initial.workspaceId, sessionId)
     } else {
-      ctx.logger?.debug?.('devbench-manager: worktree task ' + taskId +
+      ctx.logger?.debug?.('devbench-manager: legacy task ' + taskId +
         ' runs outside the workspace; its session stays unattached')
     }
     if (claimed.kind === 'review' &&

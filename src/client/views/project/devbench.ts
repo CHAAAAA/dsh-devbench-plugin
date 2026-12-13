@@ -37,7 +37,7 @@ import { PluginUpdateBadge, pluginUpdateBadgeMode } from '../plugin-update.js'
 const EMPTY_OVERVIEW = { loading: false, error: '', data: null, key: '' }
 const EMPTY_TASKS = { loading: false, error: '', data: [], key: '' }
 const EMPTY_REVIEW = { loading: false, error: '', data: null, name: '', key: '', meta: null }
-const MASTER_TABS = ['requirements', 'documents', 'commits', 'worktrees', 'reviews', 'tasks']
+const MASTER_TABS = ['requirements', 'documents', 'commits', 'reviews', 'tasks']
 const OPEN_TARGET_ICONS = { vscode: IconCode, system: IconFolder, iterm: IconTerminal }
 const TAB_LABEL_KEYS = {
   overview: 'project.tab.overview',
@@ -86,7 +86,7 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
   const [commitModal, setCommitModal] = useState<{
     task: TaskDto; message: string; busy: boolean; cancelling: boolean; error: string
   } | null>(null)
-  const [worktreeRevision, setWorktreeRevision] = useState(0)
+  const [changesRevision, setChangesRevision] = useState(0)
   const [openTargets, setOpenTargets] = useState<OpenTarget[]>([])
   const [openTargetBusy, setOpenTargetBusy] = useState('')
   const stateSeqRef = useRef(0)
@@ -461,37 +461,6 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
       error: '',
     })
   }
-  /**
-   * Re-run a stale worktree commit preview in place. Using the project preview
-   * here would create a project-root task instead of a worktree commit.
-   */
-  function repreviewWorktreeTask(projectId, task) {
-    const requirementId = task && typeof task.requirementId === 'string' ? task.requirementId : ''
-    if (projectId === null || projectId === undefined || requirementId === '') {
-      startPreview()
-      return Promise.resolve(null)
-    }
-    previewBusyRef.current = true
-    setPreviewBusy(true)
-    return api.previewWorktreeCommit(projectId, requirementId).then(function (result) {
-      const next = result && result.task ? result.task : null
-      if (next) {
-        setTasksState(function (prev) {
-          return Object.assign({}, prev, { data: mergeTasks(prev.data, [next]) })
-        })
-        openCommitPreview(next)
-      }
-      loadTasks(projectId).catch(function () {})
-      loadState().catch(function () {})
-      return result
-    }, function (err) {
-      showToast('error', errorText(err))
-      return null
-    }).finally(function () {
-      previewBusyRef.current = false
-      setPreviewBusy(false)
-    })
-  }
   function closeCommitModal() {
     setCommitModal(null)
   }
@@ -523,8 +492,8 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
       setAddBusy(false)
     })
   }
-  function refreshWorktrees() {
-    setWorktreeRevision(function (value) { return value + 1 })
+  function refreshChanges() {
+    setChangesRevision(function (value) { return value + 1 })
   }
   function initGit() {
     if (gitBusyRef.current || selectedProjectId === null) return
@@ -534,7 +503,7 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     api.initProjectGit(projectId).then(function () {
       if (uiStore.state.selectedProjectId === projectId) {
         showToast('info', t('detail.saved'))
-        refreshWorktrees()
+        refreshChanges()
         loadOverview(projectId).catch(function () { showToast('error', t('project.refreshFailed')) })
       }
     }, function (err) {
@@ -581,34 +550,18 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
       return prev === null ? prev : Object.assign({}, prev, { message: value })
     })
   }
-  function onWorktreeCommitTask(task) {
-    if (!task || task.id === undefined) return
-    const projectId = selectedProjectId
-    if (projectId === null || projectId === undefined) return
-    setTasksState(function (prev) {
-      return {
-        loading: false,
-        error: '',
-        data: mergeTasks(prev.key === projectId ? prev.data : [], [task]),
-        key: projectId,
-      }
-    })
-    loadTasks(projectId).catch(function () {})
-    loadState().catch(function () {})
-  }
   function refreshAfterCommit(projectId) {
     const id = projectId || selectedProjectId
     if (id === null || id === undefined) return
     loadOverview(id).catch(function () { showToast('error', t('project.refreshFailed')) })
     loadTasks(id).catch(function () {})
     loadState().catch(function () {})
-    refreshWorktrees()
+    refreshChanges()
   }
   function confirmCommit() {
     const modal = commitModal
     if (modal === null || modal.busy === true || modal.cancelling === true || confirmBusyRef.current) return
     const projectId = selectedProjectId
-    const worktreeTask = Boolean(modal.task && (modal.task.worktreePath || modal.task.worktreeBranch))
     const payload = {
       workspaceId: projectId,
       taskId: modal.task.id,
@@ -616,17 +569,10 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     }
     confirmBusyRef.current = true
     setCommitModal(function (prev) { return Object.assign({}, prev, { busy: true, error: '' }) })
-    const request = worktreeTask ? api.confirmWorktreeCommit(payload) : api.confirmProjectCommit(payload)
-    return request.then(function (result) {
+    return api.confirmProjectCommit(payload).then(function (result) {
       confirmBusyRef.current = false
       setCommitModal(null)
-      if (worktreeTask) {
-        showToast('info', t('project.worktrees.commitSuccess', {
-          short: result && result.commit ? (result.commit.short || result.commit.hash || '') : '',
-        }))
-      } else {
-        showToast('info', t('project.commit.success'))
-      }
+      showToast('info', t('project.commit.success'))
       const extra = []
       if (result && result.task) extra.push(result.task)
       if (extra.length > 0) {
@@ -638,20 +584,12 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     }, function (err) {
       confirmBusyRef.current = false
       const message = errorText(err)
-      const task = modal.task
       if (err && err.code === 'stale-preview') {
         setCommitModal(null)
-        if (worktreeTask) {
-          showToast('error', message, {
-            actionLabel: t('project.worktrees.repreview'),
-            onAction() { repreviewWorktreeTask(projectId, task) },
-          })
-        } else {
-          showToast('error', message, {
-            actionLabel: t('project.ai.commit'),
-            onAction() { startPreview() },
-          })
-        }
+        showToast('error', message, {
+          actionLabel: t('project.ai.commit'),
+          onAction() { startPreview() },
+        })
       } else {
         showToast('error', message)
         setCommitModal(function (prev) {
@@ -824,7 +762,7 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
       loadTasks(projectId).catch(function () {})
       loadOverview(projectId).catch(function () {})
       loadState().catch(function () {})
-      refreshWorktrees()
+      refreshChanges()
     }, function (err) {
       showToast('error', errorText(err))
     }).finally(function () {
@@ -873,7 +811,7 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     if (selectedReviewName !== '' && projectId) {
       loadReviewContent({ name: selectedReviewName }).catch(function () {})
     }
-    refreshWorktrees()
+    refreshChanges()
   }
   useEffect(function () {
     if (activeTab !== 'reviews' || selectedReviewName !== '' || currentOverview === null) return
@@ -883,7 +821,6 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
   const projects = state.data ? state.data.workspaces : []
   const overviewGit: Partial<ProjectGit> = currentOverview && currentOverview.git ? currentOverview.git : {}
   const gitReady = overviewGit.initialized === true
-  const worktreesGitReady = currentOverview !== null && gitReady !== true ? false : null
   const changes = Array.isArray(overviewGit.changes) ? overviewGit.changes : []
   const latestCommit = currentOverview && currentOverview.commits ? currentOverview.commits[0] : null
   const runningCount = activeTaskList.length
@@ -922,7 +859,6 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     commits: overviewCommits.length,
     reviews: reviews.length,
     tasks: effectiveTaskList.length,
-    worktrees: 0,
   }
   const tabDefs = [
     ['overview', 'project.tab.overview'],
@@ -982,7 +918,7 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     tabContent = overviewGate(function () {
       return h(ProjectOverview, {
         t: t, overview: overview, tasks: effectiveTaskList,
-        workspaceId: selectedProjectId, revision: worktreeRevision,
+        workspaceId: selectedProjectId, revision: changesRevision,
         onViewTab: selectTab, onOpenReview: openReview,
         onStartCommit: startPreview, onStartReview: startReview,
         canCommit: canCommit, previewBusy: previewBusy, activeCommitTask: activeCommitTask,
@@ -1044,17 +980,11 @@ export function ProjectDevbenchPage(props: ProjectDevbenchPageProps): ReactEleme
     tabContent = h(ProjectWorktrees, {
       t: t,
       workspaceId: selectedProjectId,
-      gitReady: worktreesGitReady,
-      revision: worktreeRevision,
-      activeCommitTask: activeCommitTask,
+      revision: changesRevision,
       openTargets: openTargets,
       showToast: showToast,
-      onCommitTask: onWorktreeCommitTask,
-      onOpenRequirement: openRequirementFromCommit,
-      onGoRequirements() { selectTab('requirements') },
-      onOpenCommitPreview: openCommitPreview,
       onChanged() {
-        refreshWorktrees()
+        refreshChanges()
         loadState().catch(function () {})
       },
     })

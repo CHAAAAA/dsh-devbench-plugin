@@ -15,6 +15,7 @@ export async function createHarness(workspaces: any[] = [], options: any = {}): 
   const registry = new Map()
   for (const workspace of workspaces) registry.set(workspace.id, workspace)
   const tools = new Map()
+  const commands = new Map()
   const effects = []
   let handler = null
   let workspaceSequence = workspaces.length
@@ -47,6 +48,14 @@ export async function createHarness(workspaces: any[] = [], options: any = {}): 
         return function () {}
       },
     },
+    commands: {
+      register(definition) {
+        commands.set(definition.name, definition)
+        return function () {
+          if (commands.get(definition.name) === definition) commands.delete(definition.name)
+        }
+      },
+    },
     get(name) { return services[name] },
     workspaceRegistry: {
       list() { return Array.from(registry.values()) },
@@ -71,6 +80,7 @@ export async function createHarness(workspaces: any[] = [], options: any = {}): 
     configDir,
     ctx,
     tools,
+    commands,
     services,
     waitTask(taskId) { return waitForBackgroundTask(taskId) },
     addWorkspace(workspace) { registry.set(workspace.id, workspace) },

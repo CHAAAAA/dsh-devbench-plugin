@@ -130,7 +130,8 @@ export const DEFAULT_REVIEW_PROMPT_TEMPLATE = [
 
 /**
  * Default commit-task prompt. Placeholders are rendered by renderPrompt:
- * {taskId} {projectPath} {worktreeInfo} {changedFiles} {diffText}.
+ * {taskId} {projectPath} {changedFiles} {diffText}; the legacy {worktreeInfo}
+ * placeholder still renders (as an empty string) for stored custom templates.
  * Users can override it in settings; the override must keep {taskId},
  * {changedFiles} and {diffText}.
  */
@@ -139,7 +140,6 @@ export const DEFAULT_COMMIT_PROMPT_TEMPLATE = [
   '',
   '任务 ID: {taskId}',
   '项目路径: {projectPath}',
-  '{worktreeInfo}',
   '变更文件:',
   '{changedFiles}',
   '',
@@ -178,7 +178,3 @@ export const CONFIG_DIR_ENV = 'DSH_DEVBENCH_CONFIG_DIR'
 export const LEGACY_CONFIG_DIR_ENV = 'DSH_REQUIREMENTS_CONFIG_DIR'
 /** Directory name used before the DevBench rename. */
 export const LEGACY_DIR_NAME = '.dsh-requirements'
-/** Requirement-worktree branches created before the DevBench rename. */
-export const LEGACY_WORKTREE_BRANCH_PREFIX = 'dsh-req/'
-/** Branch prefix for per-requirement git worktrees. */
-export const WORKTREE_BRANCH_PREFIX = 'devbench/'

@@ -20,15 +20,6 @@ export interface RequirementSummary extends RequirementSelection {
   worktree: boolean
   favorite: boolean
 }
-export interface RequirementWorktree {
-  enabled: boolean
-  exists: boolean
-  path: string
-  branch: string
-  base: string
-  targetPath?: string
-  registered?: boolean
-}
 export interface FileEntry { name: string; path: string; type: 'file' | 'dir'; size?: number; isRequirementDoc?: boolean }
 export type FileContent =
   | { path: string; size: number; editable: true; binary: false; content: string }
@@ -38,7 +29,6 @@ export interface RequirementDetail {
   requirement: RequirementSummary
   body: string
   files: FileEntry[]
-  worktree: RequirementWorktree
 }
 export interface CreateRequirementRequest { workspaceId: string; title: string; body?: string; worktree?: boolean }
 export interface SaveRequirementRequest extends RequirementSelection {
@@ -70,9 +60,10 @@ export interface ConfigDto {
   commitPromptTemplate: string
   organizePromptTemplate: string
   discussionPromptTemplate: string
-  worktreeRoot: string
   /** Expand the DevBench sidebar automatically for project sessions (default false). */
   autoOpenSidebar: boolean
+  /** User-defined slash commands, one `name | description | prompt` per line. */
+  customCommands: string
 }
 export interface StateConfig extends Omit<ConfigDto, 'rootDir'> {
   defaultPromptTemplate: string
@@ -80,7 +71,6 @@ export interface StateConfig extends Omit<ConfigDto, 'rootDir'> {
   defaultCommitPromptTemplate: string
   defaultOrganizePromptTemplate: string
   defaultDiscussionPromptTemplate: string
-  defaultWorktreeRoot: string
 }
 export interface WorkspaceDto {
   workspaceId: string
@@ -115,6 +105,7 @@ export interface TaskDto {
   commitShort: string
   commitSubject: string
   reviewFile: string
+  /** Legacy task fields written by releases that created plugin worktrees; read-only now. */
   worktreePath: string
   worktreeBranch: string
   requirementId: string
@@ -167,31 +158,35 @@ export interface WorkspaceChanges {
 }
 export interface PushResult { pushed: boolean; remote: string; branch: string; upstream: Upstream; alreadyUpToDate: boolean; detail: string }
 export interface PullResult { pulled: boolean; alreadyUpToDate: boolean; before: string; after: string; branch: string; upstream: Upstream; detail: string }
+/** One Git worktree of a project; read-only view of `git worktree list`. */
 export interface ProjectWorktree {
-  requirementId: string
-  title: string
-  status: RequirementStatus | 'missing'
-  state: 'ready' | 'missing' | 'absent'
-  created: boolean
-  exists: boolean
   path: string
   branch: string
-  base: string
-  dirty: boolean
-  changesCount: number
+  head: string
+  headShort: string
+  detached: boolean
+  bare: boolean
+  locked: boolean
+  prunable: boolean
+  /** This checkout is the project directory registered as the workspace. */
+  isProject: boolean
+  exists: boolean
   statusKnown: boolean
-  ahead: number
-  behind: number
-  aheadKnown: boolean
-  lastCommit: GitLogEntry | null
-  upstream: Upstream | null
-  remote: string | null
-  remotes: string[]
-  canCreate: boolean
-  canPrune: boolean
+  dirty: number
+  subject: string
+  committedAt: string
 }
-export interface ProjectWorktrees { git: GitInfo; defaultRoot: string; remote: string | null; remotes: string[]; worktrees: ProjectWorktree[] }
-export interface WorktreeChanges { worktree: ProjectWorktree; hasChanges: boolean; changedFiles: string[]; files: GitChange[]; diffText: string; truncated: boolean; head: string; branch: string }
+export interface ProjectWorktrees {
+  git: GitInfo
+  currentBranch: string
+  /** Local branches offered as the base of a new worktree. */
+  branches: string[]
+  worktrees: ProjectWorktree[]
+}
+/** Result of pinning a just-created session's working directory to a worktree. */
+export interface WorktreeSessionResult { cwd: string; changed: boolean }
+/** First message for a session that asks the Agent to create a DSH worktree. */
+export interface WorktreeCreatePrompt { prompt: string; workspaceId: string }
 export interface TaskSelection { workspaceId: string; taskId: string }
 export interface ConfirmCommitRequest extends TaskSelection { message?: string }
 export interface CommitConfirmation { task: TaskDto; commit: CommitResult }

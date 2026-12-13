@@ -4,8 +4,8 @@
  * `session-action.ts`, which opens this tab from its dropdown menu.
  *
  * Every DSH right-sidebar call sits behind the optional `ctx.inject(['sidebarRight',
- * 'sidebarRightTabs'], ...)` scope, so a host without the 0.2.1-rc.5 seat keeps the global
- * panel untouched (engines lower bound stays 0.2.1-rc.3).
+ * 'sidebarRightTabs'], ...)` scope, so a host without the seat keeps the global panel
+ * untouched instead of failing to apply.
  */
 import {
   h, getReact, useState, useEffect, t as translate,

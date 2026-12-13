@@ -95,7 +95,7 @@ export function createRequirement(payload: Api.CreateRequirementRequest, opts?: 
 export function saveRequirement(payload: Api.SaveRequirementRequest, opts?: RequestOptions): Promise<{ requirement: Api.RequirementSummary }> {
   return request('/requirement/save', payload, opts)
 }
-export function executeRequirement(payload: Api.RequirementSelection & { markRunning?: boolean }, opts?: RequestOptions): Promise<{ prompt: string; requirement: Api.RequirementSummary; worktree: Api.RequirementWorktree | null; cwd?: string }> {
+export function executeRequirement(payload: Api.RequirementSelection & { markRunning?: boolean }, opts?: RequestOptions): Promise<{ prompt: string; requirement: Api.RequirementSummary }> {
   return request('/requirement/execute', payload, opts)
 }
 /** Build the prompt that asks the current session Agent to organize it into a requirement. */
@@ -234,36 +234,21 @@ export function getProjectOpenTargets(opts?: RequestOptions): Promise<{ targets:
 export function openProjectDirectory(payload: { workspaceId: string; target: Api.OpenTarget }, opts?: RequestOptions): Promise<{ opened: boolean; target: Api.OpenTarget }> {
   return request('/project/open', payload, opts)
 }
+/** Every Git worktree of a project, with directory, branch and working-tree state. */
 export function getProjectWorktrees(workspaceId: string, opts?: RequestOptions): Promise<Api.ProjectWorktrees> {
   return request('/project/worktrees?' + qs({ workspaceId: workspaceId }), undefined, opts)
 }
-export function getProjectWorktreeChanges(workspaceId: string, id: string, opts?: RequestOptions): Promise<Api.WorktreeChanges> {
-  return request('/project/worktree/changes?' + qs({ workspaceId: workspaceId, id: id }), undefined, opts)
+/** Pin a just-created session's working directory to a registered worktree. */
+export function ensureProjectWorktreeSession(payload: { workspaceId: string; path: string; sessionId: string }, opts?: RequestOptions): Promise<Api.WorktreeSessionResult> {
+  return request('/project/worktree/session', payload, opts)
 }
-export function createProjectWorktree(workspaceId: string, id: string, opts?: RequestOptions): Promise<{ worktree: Api.RequirementWorktree; requirement: Api.RequirementSummary }> {
-  return request('/project/worktree/create', { workspaceId: workspaceId, id: id }, opts)
+/** Open one registered worktree directory in the file manager, VS Code, or iTerm. */
+export function openProjectWorktree(payload: { workspaceId: string; path: string; target: Api.OpenTarget }, opts?: RequestOptions): Promise<{ opened: boolean; target: Api.OpenTarget }> {
+  return request('/project/worktree/open', payload, opts)
 }
-export function previewWorktreeCommit(workspaceId: string, id: string, opts?: RequestOptions): Promise<{ task: Api.TaskDto }> {
-  return request('/project/worktree/commit/preview', { workspaceId: workspaceId, id: id }, opts)
-}
-export function confirmWorktreeCommit(payload: Api.ConfirmCommitRequest, opts?: RequestOptions): Promise<Api.CommitConfirmation & { pushed: boolean; warning: string }> {
-  return request('/project/worktree/commit/confirm', payload, opts)
-}
-export function pushWorktree(workspaceId: string, id: string, opts?: RequestOptions): Promise<Api.PushResult> {
-  return request('/project/worktree/push', { workspaceId: workspaceId, id: id }, opts)
-}
-export function revealProjectWorktree(workspaceId: string, id: string, target?: Api.OpenTarget, opts?: RequestOptions): Promise<{ opened: boolean; path: string; target: Api.OpenTarget }> {
-  const payload: Record<string, string | number> = { workspaceId: workspaceId, id: id }
-  if (typeof target === 'string' && target.length > 0) payload.target = target
-  return request('/project/worktree/reveal', payload, opts)
-}
-export function pruneProjectWorktree(workspaceId: string, id?: string, opts?: RequestOptions): Promise<{ pruned: { requirementId: string; path: string; branch: string }[] }> {
-  const payload: Record<string, string | number> = { workspaceId: workspaceId }
-  if (typeof id === 'string' && id.length > 0) payload.id = id
-  return request('/project/worktree/prune', payload, opts)
-}
-export function removeProjectWorktree(workspaceId: string, id: string, opts?: RequestOptions): Promise<{ removed: boolean; pruned: boolean; branch: string; path: string; requirementId: string }> {
-  return request('/project/worktree/remove', { workspaceId: workspaceId, id: id }, opts)
+/** First message for a session that asks the Agent to create a DSH worktree. */
+export function createProjectWorktree(payload: { workspaceId: string; base?: string; name?: string }, opts?: RequestOptions): Promise<Api.WorktreeCreatePrompt> {
+  return request('/project/worktree/create', payload, opts)
 }
 export function getDashboard(opts?: RequestOptions): Promise<Api.Dashboard> {
   return request('/dashboard', undefined, opts)
@@ -271,14 +256,8 @@ export function getDashboard(opts?: RequestOptions): Promise<Api.Dashboard> {
 export function generateWeeklyReport(payload?: { days?: number }, opts?: RequestOptions): Promise<Api.WeeklyReport> {
   return request('/weekly-report', payload || {}, opts)
 }
-export function setRequirementWorktree(payload: Api.RequirementSelection & { enabled: boolean }, opts?: RequestOptions): Promise<{ requirement: Api.RequirementSummary; worktree: Api.RequirementWorktree }> {
+export function setRequirementWorktree(payload: Api.RequirementSelection & { enabled: boolean }, opts?: RequestOptions): Promise<{ requirement: Api.RequirementSummary }> {
   return request('/requirement/worktree', payload, opts)
-}
-export function removeRequirementWorktree(payload: Api.RequirementSelection, opts?: RequestOptions): Promise<{ removed: boolean; pruned: boolean; branch: string; requirement: Api.RequirementSummary; worktree: Api.RequirementWorktree }> {
-  return request('/requirement/worktree/remove', payload, opts)
-}
-export function revealRequirementWorktree(payload: Api.RequirementSelection, opts?: RequestOptions): Promise<{ opened: boolean; path: string }> {
-  return request('/requirement/worktree/reveal', payload, opts)
 }
 export function cancelProjectTask(payload: Api.TaskSelection, opts?: RequestOptions): Promise<{ task: Api.TaskDto }> {
   return request('/project/task/cancel', payload, opts)

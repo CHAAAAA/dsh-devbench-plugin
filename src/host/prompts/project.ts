@@ -17,25 +17,15 @@ function diffText(task) {
     : '(\u65e0)'
 }
 
-function worktreeLines(task) {
-  if (typeof task.worktreeBranch !== 'string' || task.worktreeBranch.length === 0) return []
-  const lines = []
-  if (typeof task.worktreePath === 'string' && task.worktreePath.length > 0) {
-    lines.push('\u5de5\u4f5c\u6811: ' + task.worktreePath)
-  }
-  lines.push('\u5de5\u4f5c\u6811\u5206\u652f: ' + task.worktreeBranch)
-  return lines
-}
-
 /**
- * 提交提示词模板的占位值。主工作区的 worktreeInfo 为空串；工作树任务为
- * 「工作树: <path>」与「工作树分支: <branch>」两行。
+ * 提交提示词模板的占位值。`{worktreeInfo}` 仅为历史自定义模板保留，恒为空串：
+ * 插件工作树已移除，任务一律在主工作区执行。
  */
 function commitPromptValues(task) {
   return {
     taskId: task.id,
     projectPath: task.projectPath || '',
-    worktreeInfo: worktreeLines(task).join('\n'),
+    worktreeInfo: '',
     changedFiles: changedFiles(task),
     diffText: diffText(task),
   }
@@ -118,4 +108,30 @@ export function buildUncommittedReviewPrompt(task, template) {
     : DEFAULT_REVIEW_PROMPT_TEMPLATE
   const rendered = renderPrompt(source, uncommittedReviewValues(task))
   return rendered + uncommittedReviewNotes(task)
+}
+
+/**
+ * 在新建会话中创建并进入工作树的提示词。创建由 DSH 原生的 `enter_worktree`
+ * 工具完成，插件不执行 `git worktree add`，也不管理目录、分支与清理。
+ */
+export function buildWorktreeCreatePrompt(values: { base?: string; name?: string }) {
+  const base = typeof values.base === 'string' ? values.base : ''
+  const name = typeof values.name === 'string' ? values.name : ''
+  const lines = [
+    '## 创建并进入工作树',
+    '请调用 enter_worktree 工具创建并进入一个新的 Git 工作树，创建成功后停止并等待我的下一步指令。',
+    '不要使用 git worktree add 或其他命令自行创建工作树。',
+  ]
+  if (name.length > 0) {
+    lines.push('工作树名称与分支名：' + name)
+  } else {
+    lines.push('名称由 DSH 生成：调用工具时不要传入 name。')
+  }
+  if (base.length > 0) {
+    lines.push('基础分支或提交：' + base)
+  } else {
+    lines.push('基础提交使用当前 HEAD：调用工具时不要传入 from。')
+  }
+  lines.push('如果工具不可用或创建失败，请说明原因并停止，不要退回主工作区继续操作。')
+  return lines.join('\n')
 }

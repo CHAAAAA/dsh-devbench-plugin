@@ -4,10 +4,8 @@ import { apiError, errorMessage } from '../errors.js'
 import { messages } from '../messages/index.js'
 import { validateCommitMessage } from '../services/project-service.js'
 import { writeReview } from '../domain/reviews.js'
-import { findPluginWorktree } from '../domain/worktrees.js'
 import { showProjectCommitDiff, showWorktreeDiff } from '../integrations/git.js'
 import { getRegisteredWorkspace } from '../services/projects.js'
-import { readConfig } from '../storage/config.js'
 import {
   findTaskRecord,
   updateTaskIf,
@@ -53,11 +51,15 @@ async function validateTaskProject(ctx, task) {
   const workspace = getRegisteredWorkspace(ctx, task.workspaceId)
   const real = await fsp.realpath(workspace.path)
   if (real === task.projectPath) return
-  const config = await readConfig()
-  const found = await findPluginWorktree(config, workspace, task.projectPath)
-  if (found === null) {
-    throw apiError(409, 'task-project-mismatch', messages.projectPathMismatch)
+  // Compatibility: a task recorded before native worktrees may still point at
+  // its old plugin worktree directory, which must exist for the tools to run.
+  try {
+    const stat = await fsp.stat(task.projectPath)
+    if (stat.isDirectory()) return
+  } catch {
+    // The recorded directory is gone; the task cannot read it.
   }
+  throw apiError(409, 'task-project-mismatch', messages.projectPathMismatch)
 }
 
 async function requireRunningTask(ctx, taskId, kind, exec) {

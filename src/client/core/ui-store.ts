@@ -3,7 +3,6 @@ import { useSyncExternalStore } from '../runtime.js'
 
 const EMPTY_SELECTION = {
   commits: null,
-  worktrees: null,
   reviews: null,
   tasks: null,
 }
@@ -12,7 +11,6 @@ const EMPTY_LISTS = {
   tasks: { status: 'all', kind: 'all', limit: 10, scrollTop: 0 },
   reviews: { search: '', limit: 10, scrollTop: 0 },
   commits: { scrollTop: 0 },
-  worktrees: { scrollTop: 0 },
 }
 const initial = {
   view: 'home',

@@ -2,11 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   getConfig, getProjectOverview, addProject, initProjectGit, previewProjectCommit,
+  getProjectWorktrees, createProjectWorktree, openProjectWorktree, ensureProjectWorktreeSession,
   confirmProjectCommit, startProjectReview, startUncommittedReview, getProjectTasks,
   cancelProjectTask, retryProjectTask, getReviewContent,
-  getProjectWorktrees, getProjectWorktreeChanges, previewWorktreeCommit,
-  confirmWorktreeCommit, pushWorktree, revealProjectWorktree, removeProjectWorktree,
-  createProjectWorktree, pruneProjectWorktree,
   recordRequirementTask, getProjectCommitDetail, getProjectOpenTargets,
   openProjectDirectory, linkRequirementCommit, unlinkRequirementCommit,
   getProjectChanges, manualProjectCommit, pullProject, pushProject,
@@ -174,78 +172,41 @@ test('task retry wrapper posts ids', async function () {
   assert.deepEqual(out.seen.body, { workspaceId: 'w1', taskId: 't1' })
   assert.equal(out.seen.url.indexOf('/project/task/retry') > 0, true)
 })
-test('review content wrapper encodes name and workspace', async function () {
-  const out = await callWith({ name: 'a b.md' }, function () { return getReviewContent('w 1', 'a b.md') })
-  assert.equal(out.seen.method, 'GET')
-  assert.equal(out.seen.url.indexOf('workspaceId=w%201') > 0, true)
-  assert.equal(out.seen.url.indexOf('name=a%20b.md') > 0, true)
-})
 test('project worktrees wrapper uses GET query', async function () {
   const out = await callWith({ worktrees: [] }, function () { return getProjectWorktrees('w 1') })
   assert.equal(out.seen.method, 'GET')
   assert.equal(out.seen.url.indexOf('/project/worktrees?workspaceId=w%201') > 0, true)
   assert.deepEqual(out.value, { worktrees: [] })
 })
-test('worktree changes wrapper uses GET query with id', async function () {
-  const out = await callWith({ hasChanges: true }, function () { return getProjectWorktreeChanges('w 1', 'REQ-1') })
-  assert.equal(out.seen.method, 'GET')
-  assert.equal(out.seen.url.indexOf('/project/worktree/changes?') > 0, true)
-  assert.equal(out.seen.url.indexOf('workspaceId=w%201') > 0, true)
-  assert.equal(out.seen.url.indexOf('id=REQ-1') > 0, true)
-  assert.equal(out.seen.body, null)
-})
-test('worktree commit preview posts workspace id and requirement id', async function () {
-  const out = await callWith({ task: { id: 't1' } }, function () { return previewWorktreeCommit('w1', 'REQ-1') })
-  assert.equal(out.seen.method, 'POST')
-  assert.equal(out.seen.url.indexOf('/project/worktree/commit/preview') > 0, true)
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', id: 'REQ-1' })
-})
-test('worktree commit confirm posts task and message', async function () {
-  const out = await callWith({ commit: {} }, function () {
-    return confirmWorktreeCommit({ workspaceId: 'w1', taskId: 't1', message: 'feat: x' })
+test('worktree session wrapper posts workspace, path and session', async function () {
+  const out = await callWith({ cwd: '/work/wt', changed: true }, function () {
+    return ensureProjectWorktreeSession({ workspaceId: 'w1', path: '/work/wt', sessionId: 's1' })
   })
   assert.equal(out.seen.method, 'POST')
-  assert.equal(out.seen.url.indexOf('/project/worktree/commit/confirm') > 0, true)
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', taskId: 't1', message: 'feat: x' })
+  assert.equal(out.seen.url.indexOf('/project/worktree/session') > 0, true)
+  assert.deepEqual(out.seen.body, { workspaceId: 'w1', path: '/work/wt', sessionId: 's1' })
 })
-test('worktree push wrapper posts workspace and requirement id', async function () {
-  const out = await callWith({ pushed: true }, function () { return pushWorktree('w1', 'REQ-1') })
-  assert.equal(out.seen.method, 'POST')
-  assert.equal(out.seen.url.indexOf('/project/worktree/push') > 0, true)
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', id: 'REQ-1' })
-})
-test('worktree reveal wrapper posts workspace and requirement id', async function () {
-  const out = await callWith({ opened: true }, function () { return revealProjectWorktree('w1', 'REQ-1') })
-  assert.equal(out.seen.method, 'POST')
-  assert.equal(out.seen.url.indexOf('/project/worktree/reveal') > 0, true)
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', id: 'REQ-1' })
-})
-test('worktree reveal wrapper forwards an optional launcher target', async function () {
-  const out = await callWith({ opened: true }, function () {
-    return revealProjectWorktree('w1', 'REQ-1', 'vscode')
+test('worktree open wrapper posts workspace, path and target', async function () {
+  const out = await callWith({ opened: true, target: 'iterm' }, function () {
+    return openProjectWorktree({ workspaceId: 'w1', path: '/work/wt', target: 'iterm' })
   })
   assert.equal(out.seen.method, 'POST')
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', id: 'REQ-1', target: 'vscode' })
+  assert.equal(out.seen.url.indexOf('/project/worktree/open') > 0, true)
+  assert.deepEqual(out.seen.body, { workspaceId: 'w1', path: '/work/wt', target: 'iterm' })
 })
-test('worktree create wrapper posts workspace and requirement id', async function () {
-  const out = await callWith({ worktree: {} }, function () {
-    return createProjectWorktree('w1', 'REQ-1')
+test('worktree create wrapper posts workspace, base and name', async function () {
+  const out = await callWith({ prompt: 'p', workspaceId: 'w1' }, function () {
+    return createProjectWorktree({ workspaceId: 'w1', base: 'main', name: 'fix-x' })
   })
   assert.equal(out.seen.method, 'POST')
   assert.equal(out.seen.url.indexOf('/project/worktree/create') > 0, true)
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', id: 'REQ-1' })
+  assert.deepEqual(out.seen.body, { workspaceId: 'w1', base: 'main', name: 'fix-x' })
 })
-test('worktree prune wrapper omits the id when cleaning every missing worktree', async function () {
-  const single = await callWith({ pruned: [] }, function () {
-    return pruneProjectWorktree('w1', 'REQ-1')
-  })
-  assert.equal(single.seen.method, 'POST')
-  assert.equal(single.seen.url.indexOf('/project/worktree/prune') > 0, true)
-  assert.deepEqual(single.seen.body, { workspaceId: 'w1', id: 'REQ-1' })
-  const all = await callWith({ pruned: [] }, function () {
-    return pruneProjectWorktree('w1')
-  })
-  assert.deepEqual(all.seen.body, { workspaceId: 'w1' })
+test('review content wrapper encodes name and workspace', async function () {
+  const out = await callWith({ name: 'a b.md' }, function () { return getReviewContent('w 1', 'a b.md') })
+  assert.equal(out.seen.method, 'GET')
+  assert.equal(out.seen.url.indexOf('workspaceId=w%201') > 0, true)
+  assert.equal(out.seen.url.indexOf('name=a%20b.md') > 0, true)
 })
 const projects = [
   { workspaceId: 'a', title: 'A', path: '/work/a', canonicalPath: '/work/a' },
@@ -335,13 +296,6 @@ test('task request gate prevents overlap and keeps new controller after abort', 
   assert.equal(gate.active(), true)
   gate.finish(second)
   assert.equal(gate.active(), false)
-})
-test('worktree remove wrapper posts workspace and requirement id', async function () {
-  const out = await callWith({ removed: true }, function () { return removeProjectWorktree('w1', 'REQ-1') })
-  assert.equal(out.seen.method, 'POST')
-  assert.equal(out.seen.url.indexOf('/project/worktree/remove') > 0, true)
-  assert.deepEqual(out.seen.body, { workspaceId: 'w1', id: 'REQ-1' })
-  assert.deepEqual(out.value, { removed: true })
 })
 test('commit detail wrapper encodes workspace and commit', async function () {
   const out = await callWith({ files: [] }, function () {

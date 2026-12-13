@@ -377,10 +377,8 @@ export function ProjectRequirements(props) {
     return api.executeRequirement({ workspaceId: item.workspaceId, id: item.id, markRunning: false })
       .then(function (result) {
         promptText = result.prompt
-        if (result.worktree && result.worktree.enabled === true &&
-            typeof result.cwd === 'string' && result.cwd.length > 0) {
-          return ctx.sessions.create({ cwd: result.cwd })
-        }
+        // Worktrees are native session state: the session starts in the project
+        // and the prompt asks the Agent to create and enter one when enabled.
         return ctx.sessions.create({ workspaceId: item.workspaceId })
       })
       .then(function (id) {
@@ -869,9 +867,6 @@ export function ProjectRequirements(props) {
         t('delete.requirement.body', { name: item.title })),
       sessions.length > 0
         ? h('div', { className: 'devbench-hint' }, t('delete.requirement.sessions', { count: sessions.length }))
-        : null,
-      item.worktree === true
-        ? h('div', { className: 'devbench-hint' }, t('detail.delete.impactWorktree', { branch: 'devbench/' + item.id }))
         : null,
       deleteModal.error ? h(Banner, { kind: 'error' }, deleteModal.error) : null))
   }

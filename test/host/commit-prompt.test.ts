@@ -187,7 +187,7 @@ test('legacy config without commitPromptTemplate falls back to the default templ
     }
   })
 
-test('buildCommitPrompt renders worktree information for worktree commit tasks', function () {
+test('buildCommitPrompt renders the legacy worktreeInfo placeholder as empty', function () {
   const task = {
     id: 'TASK-20261028-001',
     projectPath: '/tmp/project',
@@ -196,26 +196,27 @@ test('buildCommitPrompt renders worktree information for worktree commit tasks',
     changedFiles: ['src/example.js'],
     diffText: 'UNSTAGED DIFF:\n+const value = 1',
   }
-  const prompt = buildCommitPrompt(task, undefined)
-  const lines = prompt.split('\n')
-  assert.equal(lines.includes('工作树: /tmp/worktrees/REQ-20261028-001'), true)
-  assert.equal(lines.includes('工作树分支: devbench/REQ-20261028-001'), true)
-  assert.equal(prompt.includes('任务 ID: TASK-20261028-001'), true)
-  assert.equal(prompt.includes('项目路径: /tmp/project'), true)
-  assert.equal(prompt.includes('- src/example.js'), true)
+  // A stored custom template may still contain {worktreeInfo}; it must render
+  // empty instead of leaking the literal placeholder.
+  const prompt = buildCommitPrompt(task, '项目 {projectPath}\n{worktreeInfo}\n{diffText}')
+  assert.equal(prompt.includes('{worktreeInfo}'), false)
+  assert.equal(prompt.includes('工作树'), false)
+  assert.equal(prompt.includes('项目 /tmp/project'), true)
   assert.equal(prompt.includes('+const value = 1'), true)
-  assert.equal(prompt.includes('{'), false)
 
-  // 主工作区任务没有工作树信息行。
-  const mainPrompt = buildCommitPrompt({
+  const defaultPrompt = buildCommitPrompt(task, undefined)
+  assert.equal(defaultPrompt.includes('任务 ID: TASK-20261028-001'), true)
+  assert.equal(defaultPrompt.includes('项目路径: /tmp/project'), true)
+  assert.equal(defaultPrompt.includes('- src/example.js'), true)
+  assert.equal(defaultPrompt.includes('{'), false)
+  assert.equal(defaultPrompt.includes('工作树'), false)
+
+  const emptyPrompt = buildCommitPrompt({
     id: 'TASK-20261028-002',
     projectPath: '/tmp/project',
     changedFiles: [],
     diffText: '',
   }, undefined)
-  assert.equal(mainPrompt.includes('工作树:'), false)
-  assert.equal(mainPrompt.includes('工作树分支:'), false)
-  assert.equal(mainPrompt.includes('- (无)'), true)
-  assert.equal(mainPrompt.includes('(无)'), true)
-  assert.equal(mainPrompt.includes('{'), false)
+  assert.equal(emptyPrompt.includes('- (无)'), true)
+  assert.equal(emptyPrompt.includes('{'), false)
 })

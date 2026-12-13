@@ -23,8 +23,8 @@ const migratedConfigDirs = new Set()
 
 /**
  * Move the complete pre-DevBench config directory to its new name once.
- * A compatibility symlink keeps existing git worktree registrations valid,
- * because those registrations store absolute paths under the old directory.
+ * A compatibility symlink keeps paths under the old directory valid for users
+ * upgrading from the pre-DevBench layout.
  */
 function migrateLegacyConfigDirectorySync(target) {
   if (migratedConfigDirs.has(target)) return target
@@ -66,17 +66,6 @@ export function configFilePath(): string {
   return path.join(configDirectory(), 'config.json')
 }
 
-/** Default root for per-requirement git worktrees, under the plugin config directory. */
-export function defaultWorktreeRoot(): string {
-  return path.join(configDirectory(), 'worktrees')
-}
-
-/** Resolve the configured worktree root, falling back to the default location. */
-export function resolveWorktreeRoot(config: Pick<ConfigDto, 'worktreeRoot'>): string {
-  const value = config && typeof config.worktreeRoot === 'string' ? config.worktreeRoot : ''
-  return value.length > 0 ? value : defaultWorktreeRoot()
-}
-
 export function defaultConfig(): ConfigDto {
   return {
     rootDir: '',
@@ -85,8 +74,8 @@ export function defaultConfig(): ConfigDto {
     commitPromptTemplate: DEFAULT_COMMIT_PROMPT_TEMPLATE,
     organizePromptTemplate: DEFAULT_ORGANIZE_PROMPT_TEMPLATE,
     discussionPromptTemplate: DEFAULT_DISCUSSION_PROMPT_TEMPLATE,
-    worktreeRoot: '',
     autoOpenSidebar: false,
+    customCommands: '',
   }
 }
 
@@ -130,11 +119,8 @@ export async function readConfig(): Promise<ConfigDto> {
     data.discussionPromptTemplate.trim().length > 0
     ? data.discussionPromptTemplate
     : DEFAULT_DISCUSSION_PROMPT_TEMPLATE
-  const worktreeRoot = typeof data.worktreeRoot === 'string' ? data.worktreeRoot : ''
-  if (worktreeRoot.length > 0 && path.isAbsolute(worktreeRoot) === false) {
-    throw apiError(500, 'config-corrupt', messages.configCorrupt)
-  }
   const autoOpenSidebar = data.autoOpenSidebar === true
+  const customCommands = typeof data.customCommands === 'string' ? data.customCommands : ''
   return {
     rootDir,
     promptTemplate: prompt,
@@ -142,8 +128,8 @@ export async function readConfig(): Promise<ConfigDto> {
     commitPromptTemplate: commitPrompt,
     organizePromptTemplate: organizePrompt,
     discussionPromptTemplate: discussionPrompt,
-    worktreeRoot,
     autoOpenSidebar,
+    customCommands,
   }
 }
 
@@ -178,11 +164,8 @@ async function persistConfig(next: Partial<ConfigDto>): Promise<ConfigDto> {
   const storedDiscussionTemplate = discussionPromptTemplate === DEFAULT_DISCUSSION_PROMPT_TEMPLATE
     ? ''
     : discussionPromptTemplate
-  const worktreeRoot = typeof next.worktreeRoot === 'string' ? next.worktreeRoot : ''
-  if (worktreeRoot.length > 0 && path.isAbsolute(worktreeRoot) === false) {
-    throw apiError(400, 'bad-root', messages.badRoot)
-  }
   const autoOpenSidebar = next.autoOpenSidebar === true
+  const customCommands = typeof next.customCommands === 'string' ? next.customCommands : ''
   await fsp.mkdir(configDirectory(), { recursive: true })
   await atomicWriteJson(configFilePath(), {
     version: 1,
@@ -192,8 +175,8 @@ async function persistConfig(next: Partial<ConfigDto>): Promise<ConfigDto> {
     commitPromptTemplate: storedCommitTemplate,
     organizePromptTemplate: storedOrganizeTemplate,
     discussionPromptTemplate: storedDiscussionTemplate,
-    worktreeRoot,
     autoOpenSidebar,
+    customCommands,
   })
   return {
     rootDir,
@@ -202,8 +185,8 @@ async function persistConfig(next: Partial<ConfigDto>): Promise<ConfigDto> {
     commitPromptTemplate: storedCommitTemplate || DEFAULT_COMMIT_PROMPT_TEMPLATE,
     organizePromptTemplate: storedOrganizeTemplate || DEFAULT_ORGANIZE_PROMPT_TEMPLATE,
     discussionPromptTemplate: storedDiscussionTemplate || DEFAULT_DISCUSSION_PROMPT_TEMPLATE,
-    worktreeRoot,
     autoOpenSidebar,
+    customCommands,
   }
 }
 

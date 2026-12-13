@@ -32,19 +32,6 @@ export const zh = {
   'tabs.tasks.field.updated': '更新时间',
   'tabs.tasks.field.requirement': '需求',
 
-  'tabs.worktrees.selectHint': '从左侧选择一个工作树查看详情',
-  'tabs.worktrees.detail': '工作树详情',
-  'tabs.worktrees.path': '路径',
-  'tabs.worktrees.changesState': '变更状态',
-  'tabs.worktrees.ahead': '领先',
-  'tabs.worktrees.behind': '落后',
-  'tabs.worktrees.upstream': '上游分支',
-  'tabs.worktrees.deleteDirtyReason': '存在未提交变更，请先提交或清理后再删除',
-  'tabs.worktrees.pushConfirmTitle': '推送工作树分支？',
-  'tabs.worktrees.pushConfirmBody': '将把分支 {branch} 推送到远端 {remote}。',
-  'tabs.worktrees.retainBranch': '仅删除工作树目录，保留分支 {branch}',
-  'tabs.worktrees.removeDetailDirty': '有 {count} 个未提交变更',
-  'tabs.worktrees.busyHint': '操作进行中，请稍候',
 
   'tabs.overview.preview': '查看预览',
 }
@@ -82,19 +69,6 @@ export const en = {
   'tabs.tasks.field.updated': 'Updated',
   'tabs.tasks.field.requirement': 'Requirement',
 
-  'tabs.worktrees.selectHint': 'Select a worktree on the left to see details',
-  'tabs.worktrees.detail': 'Worktree detail',
-  'tabs.worktrees.path': 'Path',
-  'tabs.worktrees.changesState': 'Changes',
-  'tabs.worktrees.ahead': 'Ahead',
-  'tabs.worktrees.behind': 'Behind',
-  'tabs.worktrees.upstream': 'Upstream',
-  'tabs.worktrees.deleteDirtyReason': 'Uncommitted changes exist; commit or clean before deleting',
-  'tabs.worktrees.pushConfirmTitle': 'Push the worktree branch?',
-  'tabs.worktrees.pushConfirmBody': 'Branch {branch} will be pushed to remote {remote}.',
-  'tabs.worktrees.retainBranch': 'Only the worktree directory is deleted; branch {branch} is kept',
-  'tabs.worktrees.removeDetailDirty': '{count} uncommitted changes',
-  'tabs.worktrees.busyHint': 'An operation is in progress, please wait',
 
   'tabs.overview.preview': 'View preview',
 }

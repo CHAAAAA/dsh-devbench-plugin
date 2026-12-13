@@ -91,7 +91,7 @@ Client: entry → plugin → views → ui → core → runtime
 - 用户可见行为变化必须同步更新 `README.md` 与 `README_en.md`，包括功能、设置、数据位置、错误提示和安装方式；两文件内容保持一一对应。两份 README 均随 npm 包发布，AGENTS.md 不打包。
 - 版本号升级时同步更新所有文档中的版本表述：README 版本表、安装命令（`@<version>`）与 tarball 文件名示例等，避免文档版本与 `package.json.version` 不一致；`package.json.version` 是唯一版本来源。
 - 本文件只记录长期有效的规则；合并重复内容，避免维护文件数量、完整目录树与脚本实现细节。
-- 用户要求提交时，使用中文 Conventional Commits：`<type>(<scope>): <简短摘要>`，并添加 `Co-authored-by: Codex <codex@pku.edu.cn>`。一个提交只做一件事；PR 说明改动、原因、验证与兼容影响。
+- 用户要求提交时，使用中文 Conventional Commits：`<type>(<scope>): <简短摘要>`。一个提交只做一件事；PR 说明改动、原因、验证与兼容影响。
 - 用户要求新建分支时，从 `main` 创建 `feat/<topic>`、`fix/<topic>`、`docs/<topic>`、`refactor/<topic>` 或 `release/<version>`；遵循用户指定的分支名。
 
 ## 7. 发布
@@ -118,5 +118,5 @@ npm run release:catalog    # 发布成功后生成索引；未发布预览用 --
 
 - **构建产物**：改完宿主或共享协议却未 `npm run build`，`dist/index.js`、`dist/host/**`、`dist/shared/**` 仍是旧产物，DSH 加载的就是旧代码；发布前 preflight 会因产物缺失或陈旧失败。
 - **本地 link**：操作 Desktop profile 前完全退出 DSH，使用 Desktop 自带 CLI；包名或 checkout 路径变化后重新安装 link，并用 `plugin --profile desktop list` 确认依赖为 `link:` 记录。
-- **工作树**：默认在 `~/.dsh-devbench/worktrees/`，可由配置覆盖；按 `devbench/<需求ID>`（兼容 `dsh-req/*`）和 Git 注册路径识别，不依赖目录名或 `../` 相对关系。开发 worktree 不共享 `node_modules/` 与 `dist/`，需要 `npm ci`（自动 build）后才能运行脚本、测试与构建。
+- **工作树**：插件只读列出 `git worktree list` 的全部工作树并为指定工作树新建会话（`sessions.create({ cwd })`，随后由 `/project/worktree/session` 校验并用 `workingDirectory.set` 固定会话目录）；创建一律交给 DSH 的 `enter_worktree`（插件新建会话 + 发送提示词），不执行 `git worktree add/remove`。升级前的 `~/.dsh-devbench/worktrees/` 只作兼容展示，插件不清理。开发用 Git worktree 不共享 `node_modules/` 与 `dist/`，需要 `npm ci`（自动 build）后才能运行脚本、测试与构建。
 - **加载与打包失败**：先检查 `main` / `exports["."]` 是否指向 `dist/index.js`、`exports["./client"]` 是否指向最新的 `dist/client.js`、是否执行过 `npm run build`、module id 与包名是否一致，再查看 preflight 输出及 `dist/release/manifest.json`。

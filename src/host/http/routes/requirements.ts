@@ -24,12 +24,6 @@ import {
   updateRequirement,
 } from '../../domain/requirements.js'
 import { listTree } from '../../domain/files.js'
-import {
-  describeRequirementWorktree,
-  ensureRequirementWorktree,
-  removeRequirementWorktree,
-  revealRequirementWorktree,
-} from '../../domain/worktrees.js'
 import { resolveProjectCommit } from '../../integrations/git.js'
 import {
   normalizeSearchOptions,
@@ -37,9 +31,9 @@ import {
 } from '../../services/requirement-search.js'
 import { recordRequirementTask } from '../../services/requirement-tasks.js'
 import { ACTIVE_TASK_STATUSES, readTasks } from '../../storage/tasks.js'
-import { assertWorktreeNotInUse } from '../../domain/worktree-usage.js'
 import { readStringField } from '../body.js'
 import { findWorkspace, requireRequirement } from './common.js'
+import { WORKTREE_EXECUTION_INSTRUCTION } from '../../prompts/defaults.js'
 
 export const requirementRoutes = []
 
@@ -110,12 +104,10 @@ requirementRoutes.push({
     const root = requireRoot(context.config)
     const body = await context.readBody()
     const identity = readIdentity(body)
-    const workspace = findWorkspace(context.ctx, identity.workspaceId)
     const found = await requireRequirement(root, identity.workspaceId, identity.id)
     const summary = toSummary(found.meta, found.folderPath, identity.workspaceId)
     const files = await listTree(found.folderPath)
-    const worktree = await describeRequirementWorktree(context.config, workspace, found)
-    return { requirement: summary, body: found.body, files, worktree }
+    return { requirement: summary, body: found.body, files }
   },
 })
 
@@ -181,23 +173,6 @@ requirementRoutes.push({
       throw apiError(400, 'bad-field', messages.invalidField + ': markRunning')
     }
     const markRunning = body.markRunning === undefined ? true : body.markRunning
-    const worktreeEnabled = Boolean(found.meta.extra && found.meta.extra.worktree === true)
-    if (worktreeEnabled === true) {
-      // Starting a session inside the worktree while a commit preview is pending
-      // would race the Agent with the commit; ask the user to resolve it first.
-      const tasks = await readTasks()
-      const activeCommit = tasks.find(function (task) {
-        if (task.workspaceId !== identity.workspaceId || task.kind !== 'commit') return false
-        if (task.requirementId !== found.meta.id) return false
-        return ACTIVE_TASK_STATUSES.includes(task.status)
-      })
-      if (activeCommit !== undefined) {
-        throw apiError(409, 'worktree-commit-active', messages.worktreeCommitActive)
-      }
-    }
-    const worktree = worktreeEnabled === true
-      ? await ensureRequirementWorktree(context.config, workspace, found)
-      : null
     const saved = markRunning === true && found.meta.status !== 'running'
       ? await updateRequirement(found, function () { return { meta: { status: 'running' } } })
       : found
@@ -209,13 +184,15 @@ requirementRoutes.push({
       folderPath: saved.folderPath,
       body: saved.body,
     })
-    const payload: any = {
-      prompt,
+    // The plugin no longer creates worktrees: the native DSH worktree service
+    // owns them, so the prompt asks the Agent to create and enter one first.
+    const worktreeEnabled = Boolean(saved.meta.extra && saved.meta.extra.worktree === true)
+    return {
+      prompt: worktreeEnabled === true
+        ? prompt + '\n\n' + WORKTREE_EXECUTION_INSTRUCTION
+        : prompt,
       requirement: toSummary(saved.meta, found.folderPath, identity.workspaceId),
-      worktree,
     }
-    if (worktree !== null) payload.cwd = worktree.path
-    return payload
   },
 })
 
@@ -353,7 +330,7 @@ requirementRoutes.push({
       throw apiError(409, 'session-not-linked', messages.requirementSessionNotLinked)
     }
     return {
-      task: await recordRequirementTask(context.ctx, context.config, workspace, found, sessionId),
+      task: await recordRequirementTask(context.ctx, workspace, found, sessionId),
     }
   },
 })
@@ -499,14 +476,7 @@ requirementRoutes.push({
     const body = await context.readBody()
     const identity = readIdentity(body)
     const enabled = readBooleanField(body, 'enabled', true)
-    const workspace = findWorkspace(context.ctx, identity.workspaceId)
     const found = await requireRequirement(root, identity.workspaceId, identity.id)
-    if (enabled === false) {
-      const description = await describeRequirementWorktree(context.config, workspace, found)
-      if (description.exists === true) {
-        throw apiError(409, 'worktree-exists-cannot-disable', messages.worktreeDisableBlocked)
-      }
-    }
     const saved = await updateRequirement(found, function (latest) {
       const extra = Object.assign({}, latest.meta.extra)
       if (enabled === true) extra.worktree = true
@@ -515,50 +485,6 @@ requirementRoutes.push({
     })
     return {
       requirement: toSummary(saved.meta, found.folderPath, identity.workspaceId),
-      worktree: await describeRequirementWorktree(context.config, workspace, saved),
     }
-  },
-})
-
-requirementRoutes.push({
-  method: 'POST',
-  path: '/requirement/worktree/remove',
-  async handle(context) {
-    const root = requireRoot(context.config)
-    const body = await context.readBody()
-    const identity = readIdentity(body)
-    const workspace = findWorkspace(context.ctx, identity.workspaceId)
-    const found = await requireRequirement(root, identity.workspaceId, identity.id)
-    const tasks = await readTasks()
-    const sessions = Array.isArray(found.meta.sessions) ? found.meta.sessions : []
-    assertWorktreeNotInUse({
-      ctx: context.ctx,
-      tasks,
-      workspaceId: identity.workspaceId,
-      requirementId: found.meta.id,
-      worktreePath: '',
-      sessionIds: sessions,
-    })
-    const removed = await removeRequirementWorktree(context.config, workspace, found)
-    return {
-      removed: removed.removed,
-      pruned: removed.pruned === true,
-      branch: removed.branch,
-      requirement: toSummary(found.meta, found.folderPath, identity.workspaceId),
-      worktree: await describeRequirementWorktree(context.config, workspace, found),
-    }
-  },
-})
-
-requirementRoutes.push({
-  method: 'POST',
-  path: '/requirement/worktree/reveal',
-  async handle(context) {
-    const root = requireRoot(context.config)
-    const body = await context.readBody()
-    const identity = readIdentity(body)
-    const workspace = findWorkspace(context.ctx, identity.workspaceId)
-    const found = await requireRequirement(root, identity.workspaceId, identity.id)
-    return revealRequirementWorktree(context.config, workspace, found)
   },
 })

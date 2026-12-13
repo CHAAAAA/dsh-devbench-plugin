@@ -28,13 +28,6 @@ export function IconSettings() {
 export function IconHome() {
   return h(Svg, null, h('path', { d: 'M3 10.6 12 3.5l9 7.1V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.4z' }))
 }
-export function IconWorktree() {
-  return h(Svg, null,
-    h('circle', { cx: 6.5, cy: 5, r: 2.2 }),
-    h('circle', { cx: 6.5, cy: 19, r: 2.2 }),
-    h('circle', { cx: 17.5, cy: 12, r: 2.2 }),
-    h('path', { d: 'M6.5 7.2v9.6M8.7 5h3.8a3 3 0 0 1 3 3v1.8' }))
-}
 /** Server stack, used by the MCP management entry and overview panel. */
 export function IconServer(props) {
   return h(Svg, { size: props && props.size ? props.size : 16 },

@@ -71,9 +71,9 @@ async function sameDirectory(left, right) {
 /**
  * A requirement execution running in the project main workspace (its task cwd is
  * the project root) blocks manual commit / pull, because the agent may still be
- * writing files. Requirement executions inside their own worktree do not block
- * the main workspace. Legacy records: `worktreePath` set means worktree
- * execution; a record with neither path is treated conservatively as main.
+ * writing files. A record whose cwd lies outside the project does not block it;
+ * legacy records written before native worktrees carry their old plugin-worktree
+ * path and are treated the same way.
  */
 async function assertProjectWorkspaceIdle(workspaceId, root) {
   const tasks = await readTasksForApi()

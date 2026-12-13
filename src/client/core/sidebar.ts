@@ -2,8 +2,8 @@
  * Client helpers over the optional DSH right-sidebar services.
  *
  * `ctx.get('sidebarRight')` / `ctx.get('sidebarRightTabs')` let the plugin feature-detect
- * the 0.2.1-rc.5 right sidebar while older hosts (engines >= 0.2.1-rc.3) simply never expose
- * it: DevBench then keeps its existing global panel and skips these helpers.
+ * the right sidebar; a host that does not expose it keeps DevBench's global panel and
+ * skips these helpers.
  */
 import {
   getRuntimeContext, PANEL_ID, SIDEBAR_TAB_KIND, useSyncExternalStore,

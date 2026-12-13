@@ -15,8 +15,8 @@ import { RequirementsPage } from '../../src/client/views/requirements-page.js'
 import { ProjectSidebar } from '../../src/client/views/project/sidebar.js'
 import { ProjectOverview } from '../../src/client/views/project/overview.js'
 import { ProjectCommits } from '../../src/client/views/project/commits.js'
-import { WorkspaceChangesPanel } from '../../src/client/views/project/workspace-changes.js'
 import { ProjectWorktrees } from '../../src/client/views/project/worktrees.js'
+import { WorkspaceChangesPanel } from '../../src/client/views/project/workspace-changes.js'
 import { ProjectReviews } from '../../src/client/views/project/reviews.js'
 import { ProjectTasks } from '../../src/client/views/project/tasks.js'
 import {
@@ -65,21 +65,6 @@ function mockDevbench(options: { overview?: unknown, tasks?: unknown[], openTarg
   respondOnce('/project/overview', options.overview || overviewData)
   respondOnce('/project/tasks', { tasks: options.tasks || [taskData] })
   respondOnce('/project/open-targets', { targets: options.openTargets || [] })
-}
-function worktreeProps(overrides?) {
-  return Object.assign({
-    t: t, workspaceId: 'w1', gitReady: true, revision: 0,
-    showToast: noop, onCommitTask: noop, activeCommitTask: null,
-    openTargets: ['system'], onOpenRequirement: noop, onGoRequirements: noop,
-    onOpenCommitPreview: noop, onChanged: noop,
-  }, overrides)
-}
-function mockWorktrees(options: any = {}): void {
-  cleanup()
-  const state = options.list || { data: worktreesData }
-  respondOnce('/project/worktrees', state.data, state.error)
-  if (options.changes) respondOnce('/project/worktree/changes', options.changes.data, options.changes.error)
-  if (options.expanded) afterRender = async () => { await findButton(currentNodes(), 'project.worktrees.changes').props.onClick() }
 }
 function workspaceChangesProps(overrides?) {
   return Object.assign({
@@ -143,29 +128,25 @@ const overviewData = {
   git: { available: true, initialized: true, branch: 'main', head: commitData.hash, changes: [{ path: 'a.js', status: 'M' }] },
   commits: [commitData], reviews: [reviewData], tasks: [taskData],
 }
-const worktreeRowData = {
-  requirementId: 'REQ-1', title: 'Sample requirement', status: 'running',
-  path: '/Users/me/.dsh-devbench/worktrees/w1-REQ-1',
-  branch: 'devbench/REQ-1', base: 'main', exists: true,
-  dirty: true, changesCount: 2, ahead: 1, behind: 0,
-  lastCommit: {
-    hash: 'bbbbbbbbbbbbbbbb', short: 'bbbbbbb', subject: 'feat: worktree change',
-    date: '2026-01-01T00:00:00.000Z',
-  },
-  upstream: null, remote: 'origin',
-}
+
 const worktreesData = {
   git: { available: true, initialized: true },
-  defaultRoot: '/Users/me/.dsh-devbench/worktrees',
-  remote: 'origin',
-  worktrees: [worktreeRowData],
-}
-const worktreeChangesData = {
-  worktree: worktreeRowData, hasChanges: true,
-  changedFiles: ['src/a.js', 'src/b.js'],
-  files: [{ path: 'src/a.js', status: 'M' }, { path: 'src/b.js', status: '??' }],
-  diffText: 'diff --git a/src/a.js b/src/a.js\n+added line',
-  truncated: true, head: 'bbbbbbbbbbbbbbbb', branch: 'devbench/REQ-1',
+  currentBranch: 'main',
+  branches: ['main', 'fix-x'],
+  worktrees: [
+    {
+      path: '/Users/me/project', branch: 'main', head: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      headShort: 'aaaaaaaa', detached: false, bare: false, locked: false, prunable: false,
+      isProject: true, exists: true, statusKnown: true, dirty: 2,
+      subject: 'feat: sample', committedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      path: '/Users/me/project/.agents/worktrees/fix-x', branch: 'fix-x', head: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      headShort: 'bbbbbbbb', detached: false, bare: false, locked: false, prunable: false,
+      isProject: false, exists: true, statusKnown: true, dirty: 0,
+      subject: 'fix: worktree change', committedAt: '2026-01-02T00:00:00.000Z',
+    },
+  ],
 }
 // REQ-20261027-004: `GET /project/changes` snapshot for the commits tab panel.
 const workspaceChangesData = {
@@ -182,10 +163,6 @@ const workspaceChangesData = {
   upstream: { remote: 'origin', branch: 'main', ahead: 2, behind: 1 },
   ahead: 2, behind: 1, aheadKnown: true, behindKnown: true,
 }
-const worktreeCommitTask = Object.assign({}, taskData, {
-  id: 'wt1', status: 'awaiting_confirmation',
-  worktreePath: worktreeRowData.path, worktreeBranch: worktreeRowData.branch, requirementId: 'REQ-1',
-})
 const noop = function () {}
 const t = function (key) { return key }
 /** Ready session list snapshot used by row existence checks. */
@@ -216,8 +193,6 @@ beforeEach(() => {
     if (url.pathname.endsWith('/project/tasks')) return { tasks: [taskData] }
     if (url.pathname.endsWith('/project/open-targets')) return { targets: ['system'] }
     if (url.pathname.endsWith('/project/changes')) return workspaceChangesData
-    if (url.pathname.endsWith('/project/worktrees')) return worktreesData
-    if (url.pathname.endsWith('/project/worktree/changes')) return worktreeChangesData
     if (url.pathname.endsWith('/project/commits')) return { commits: [commitData], hasMore: false }
     if (url.pathname.endsWith('/requirement/get')) return detailData
     if (url.pathname.endsWith('/documents')) return { documents: documentSummaries }
@@ -1723,19 +1698,13 @@ test('project header exposes detected project launchers', async function () {
   assert.deepEqual(titles.sort(), ['project.open.iterm', 'project.open.system', 'project.open.vscode'])
 })
 
-test('requirement detail exposes worktree controls and settings expose templates', async function () {
+test('requirement detail exposes the worktree preference and settings expose templates', async function () {
   cleanup()
-  const worktreeData = Object.assign({}, detailData, {
-    worktree: {
-      enabled: true, exists: true, path: '/tmp/worktrees/REQ-1',
-      branch: 'devbench/REQ-1', base: 'main',
-    },
-  })
   let nodes = await render({
     type: DetailView,
     props: {
       t: t, selected: { workspaceId: 'w1', id: 'REQ-1' }, summary: summary,
-      detail: { loading: false, error: '', data: worktreeData, key: 'w1/REQ-1' },
+      detail: { loading: false, error: '', data: detailData, key: 'w1/REQ-1' },
       onBack: noop, onExecute: function () { return Promise.resolve() },
       onReloadDetail: function () { return Promise.resolve() },
       onReloadState: function () { return Promise.resolve() },
@@ -1745,8 +1714,9 @@ test('requirement detail exposes worktree controls and settings expose templates
   })
   let text = textOf(nodes, []).join(' ')
   assert.equal(text.indexOf('detail.worktree') >= 0, true)
-  assert.equal(text.indexOf('/tmp/worktrees/REQ-1') >= 0, true)
-  assert.equal(nodes.some(function (node) { return node.props && node.props.className === 'devbench-worktree-card' }), true)
+  assert.equal(text.indexOf('detail.worktree.enable') >= 0, true)
+  // The plugin no longer renders a worktree card with its own path and branch.
+  assert.equal(nodes.some(function (node) { return node.props && node.props.className === 'devbench-worktree-card' }), false)
 
   cleanup()
   const settingsData = Object.assign({}, stateData, {
@@ -1759,8 +1729,7 @@ test('requirement detail exposes worktree controls and settings expose templates
       defaultOrganizePromptTemplate: 'default organize {workspaceId}',
       discussionPromptTemplate: 'custom discussion {body}',
       defaultDiscussionPromptTemplate: 'default discussion {body}',
-      worktreeRoot: '/tmp/worktrees',
-      defaultWorktreeRoot: '/tmp/default-worktrees',
+      customCommands: 'deploy | 部署说明 | 请说明 {input}',
     }),
   })
   nodes = await render({ type: SettingsView, props: { t: t, data: settingsData, reload: function () { return Promise.resolve() }, showToast: noop }, children: [] })
@@ -1771,10 +1740,12 @@ test('requirement detail exposes worktree controls and settings expose templates
   assert.equal(text.indexOf('settings.commitTemplate.reset') >= 0, true)
   assert.equal(text.indexOf('settings.organizeTemplate') >= 0, true)
   assert.equal(text.indexOf('settings.discussionTemplate') >= 0, true)
-  assert.equal(text.indexOf('settings.worktree.root') >= 0, true)
-  // Execution, review, commit, organize and discussion prompt templates each get their own textarea.
+  assert.equal(text.indexOf('settings.commands') >= 0, true)
+  assert.equal(text.indexOf('settings.worktree.root'), -1)
+  // Execution, review, commit, organize, discussion and command templates each get their own textarea.
   const promptTextareas = nodes.filter(function (node) { return node.type === 'textarea' })
-  assert.equal(promptTextareas.length, 5)
+  assert.equal(promptTextareas.length, 6)
+  assert.equal(promptTextareas[5].props.value, 'deploy | 部署说明 | 请说明 {input}')
   assert.equal(promptTextareas[2].props.value, 'custom commit {taskId} {changedFiles} {diffText}')
   assert.equal(promptTextareas[3].props.value, 'custom organize {workspaceId}')
   assert.equal(promptTextareas[4].props.value, 'custom discussion {body}')
@@ -1789,8 +1760,6 @@ test('settings rejects a commit prompt template without the required placeholder
       defaultReviewPromptTemplate: 'default review {taskId}',
       commitPromptTemplate: '自定义提交 {taskId}',
       defaultCommitPromptTemplate: '默认提交 {taskId} {changedFiles} {diffText}',
-      worktreeRoot: '',
-      defaultWorktreeRoot: '/tmp/default-worktrees',
     }),
   })
   const props = {
@@ -1820,482 +1789,125 @@ function findButton(nodes, label) {
     return node.type === 'button' && textOf(node, []).join(' ').indexOf(label) >= 0
   })
 }
-test('worktree tab lists worktrees with branch, path, commit and dirty state', async function () {
-  mockWorktrees()
-  const nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  const text = textOf(nodes, []).join(' ')
-  assert.equal(text.indexOf('Sample requirement') >= 0, true)
-  assert.equal(text.indexOf('REQ-1') >= 0, true)
-  assert.equal(text.indexOf('devbench/REQ-1') >= 0, true)
-  assert.equal(text.indexOf(worktreeRowData.path) >= 0, true)
-  assert.equal(text.indexOf('feat: worktree change') >= 0, true)
-  assert.equal(text.indexOf('project.worktrees.dirty') >= 0, true)
-  assert.equal(text.indexOf('project.worktrees.ahead') >= 0, true)
-  assert.equal(text.indexOf(worktreesData.defaultRoot) >= 0, true)
-  const changes = findButton(nodes, 'project.worktrees.changes')
-  assert.equal(Boolean(changes), true)
-  assert.equal(changes.props.disabled, false)
-  const commit = findButton(nodes, 'project.worktrees.commit')
-  assert.equal(Boolean(commit), true)
-  assert.equal(commit.props.disabled, false)
-  const push = findButton(nodes, 'project.worktrees.push')
-  assert.equal(Boolean(push), true)
-  assert.equal(push.props.disabled, false)
-  // Build/editor launchers are icon buttons carrying the localized title.
-  const launcher = nodes.find(function (node) {
-    return node.type === 'button' && node.props && node.props.title === 'project.worktrees.openIn'
-  })
-  assert.equal(Boolean(launcher), true)
-  assert.equal(Boolean(findButton(nodes, 'project.worktrees.copyPath')), true)
-  assert.equal(Boolean(findButton(nodes, 'project.worktrees.openRequirement')), true)
-  const remove = findButton(nodes, 'project.worktrees.remove')
-  assert.equal(Boolean(remove), true)
-  assert.equal(remove.props.disabled, true)
-  assert.equal(remove.props.title, 'tabs.worktrees.deleteDirtyReason')
-})
-test('worktree tab disables push without remote and commit without changes', async function () {
-  mockWorktrees({
-    list: {
-      loading: false, error: '', key: 'w1',
-      data: Object.assign({}, worktreesData, {
-        remote: null,
-        worktrees: [Object.assign({}, worktreeRowData, { remote: null })],
-      }),
-    },
-  })
-  let nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  let push = findButton(nodes, 'project.worktrees.push')
-  assert.equal(push.props.disabled, true)
-  assert.equal(push.props.title, 'project.worktrees.pushNoRemote')
-  assert.equal(findButton(nodes, 'project.worktrees.commit').props.disabled, false)
+function worktreesProps(overrides?) {
+  return Object.assign({
+    t: t, workspaceId: 'w1', revision: 0, showToast: noop, onChanged: noop,
+  }, overrides)
+}
 
-  mockWorktrees({
-    list: {
-      loading: false, error: '', key: 'w1',
-      data: Object.assign({}, worktreesData, {
-        worktrees: [Object.assign({}, worktreeRowData, { dirty: false, changesCount: 0 })],
-      }),
-    },
-  })
-  nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  const commit = findButton(nodes, 'project.worktrees.commit')
-  assert.equal(commit.props.disabled, true)
-  assert.equal(commit.props.title, 'project.worktrees.noChanges')
-  assert.equal(textOf(nodes, []).join(' ').indexOf('project.worktrees.clean') >= 0, true)
-
-  mockWorktrees({
-    list: {
-      loading: false, error: '', key: 'w1',
-      data: Object.assign({}, worktreesData, {
-        worktrees: [Object.assign({}, worktreeRowData, { exists: false, dirty: false, changesCount: 0 })],
-      }),
-    },
-  })
-  nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  // A deleted directory is recoverable through the cleanup action, not a dead end.
-  assert.equal(textOf(nodes, []).join(' ').indexOf('project.worktrees.missingDir') >= 0, true)
-  assert.equal(Boolean(findButton(nodes, 'project.worktrees.pruneSingle')), true)
-  assert.equal(findButton(nodes, 'project.worktrees.remove'), undefined)
-})
-test('worktree tab renders empty, error and non-git states', async function () {
-  mockWorktrees({
-    list: {
-      loading: false, error: '', key: 'w1',
-      data: Object.assign({}, worktreesData, { worktrees: [] }),
-    },
-  })
-  let nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  assert.equal(textOf(nodes, []).join(' ').indexOf('project.worktrees.emptyNoRequirement') >= 0, true)
-  assert.equal(Boolean(findButton(nodes, 'project.worktrees.goEnable')), true)
-
-  mockWorktrees({ list: { loading: false, error: 'worktree load failed', data: null, key: 'w1' } })
-  nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  assert.equal(textOf(nodes, []).join(' ').indexOf('worktree load failed') >= 0, true)
-  assert.equal(Boolean(findButton(nodes, 'panel.retry')), true)
-
+test('worktree tab lists directories and git state and starts a session in a worktree', async function () {
   cleanup()
-  nodes = await render({ type: ProjectWorktrees, props: worktreeProps({ gitReady: false }), children: [] })
-  assert.equal(textOf(nodes, []).join(' ').indexOf('project.worktrees.notGit') >= 0, true)
-})
-test('worktree changes panel renders files, diff and truncation hint', async function () {
-  mockWorktrees({
-    expanded: 'REQ-1',
-    changes: { loading: false, error: '', data: worktreeChangesData, key: 'REQ-1' },
+  const openBodies = []
+  const sessionBodies = []
+  mockApi(function (url, init) {
+    if (url.pathname.endsWith('/project/worktrees')) return worktreesData
+    if (url.pathname.endsWith('/project/worktree/open')) {
+      openBodies.push(JSON.parse(String(init.body)))
+      return { opened: true, target: 'system' }
+    }
+    if (url.pathname.endsWith('/project/worktree/session')) {
+      sessionBodies.push(JSON.parse(String(init.body)))
+      return { cwd: '/Users/me/project/.agents/worktrees/fix-x', changed: true }
+    }
+    return {}
   })
-  const nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-  const text = textOf(nodes, []).join(' ')
-  assert.equal(text.indexOf('src/a.js') >= 0, true)
-  assert.equal(text.indexOf('src/b.js') >= 0, true)
-  assert.equal(text.indexOf('??') >= 0, true)
-  assert.equal(text.indexOf('diff --git a/src/a.js') >= 0, true)
-  assert.equal(text.indexOf('project.worktrees.truncated') >= 0, true)
-  const pre = nodes.find(function (node) { return node.type === 'pre' })
-  assert.equal(Boolean(pre), true)
-  assert.equal(pre.props.className, 'devbench-worktree-diff')
-  assert.equal(pre.children[0], worktreeChangesData.diffText)
-})
-test('worktree changes button fetches and renders the diff', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  anyGlobal.fetch = async function (url, init) {
-    calls.push({ url: String(url), method: init.method })
-    return { status: 200, json: async function () { return { ok: true, value: worktreeChangesData } } }
-  }
-  try {
-    mockWorktrees()
-    let nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-    const button = findButton(nodes, 'project.worktrees.changes')
-    await button.props.onClick()
-    await flushAsyncWork()
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0].method, 'GET')
-    assert.equal(calls[0].url.indexOf('/project/worktree/changes?') > 0, true)
-    assert.equal(calls[0].url.indexOf('workspaceId=w1') > 0, true)
-    assert.equal(calls[0].url.indexOf('id=REQ-1') > 0, true)
-    nodes = await render({ type: ProjectWorktrees, props: worktreeProps(), children: [] })
-    assert.equal(textOf(nodes, []).join(' ').indexOf('diff --git a/src/a.js') >= 0, true)
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
-})
-test('worktree commit preview and push call the frozen endpoints', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  const tasks = []
-  const toasts = []
-  anyGlobal.fetch = async function (url, init) {
-    const target = String(url)
-    calls.push({ url: target, method: init.method, body: init.body ? JSON.parse(init.body) : null })
-    let value = {}
-    if (target.indexOf('/project/worktree/commit/preview') > 0) {
-      value = { task: worktreeCommitTask }
-    } else if (target.indexOf('/project/worktree/push') > 0) {
-      value = {
-        pushed: true, remote: 'origin', branch: 'devbench/REQ-1',
-        upstream: 'origin/devbench/REQ-1', alreadyUpToDate: false, detail: 'pushed',
-      }
-    } else if (target.indexOf('/project/worktrees') > 0) {
-      value = worktreesData
-    }
-    return { status: 200, json: async function () { return { ok: true, value: value } } }
-  }
-  try {
-    mockWorktrees()
-    const props = worktreeProps({
-      onCommitTask: function (task) { tasks.push(task) },
-      showToast: function (kind, text) { toasts.push({ kind: kind, text: text }) },
-    })
-    let nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    await findButton(nodes, 'project.worktrees.commit').props.onClick()
-    assert.equal(tasks.length, 1)
-    assert.equal(tasks[0].id, 'wt1')
-    const previewCall = calls.find(function (call) {
-      return call.url.indexOf('/project/worktree/commit/preview') > 0
-    })
-    assert.equal(previewCall.method, 'POST')
-    assert.deepEqual(previewCall.body, { workspaceId: 'w1', id: 'REQ-1' })
-    await flushAsyncWork()
-    nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    const pushPromise = findButton(nodes, 'project.worktrees.push').props.onClick()
-    act(() => closeDialog(true))
-    await pushPromise
-    const pushCall = calls.find(function (call) { return call.url.indexOf('/project/worktree/push') > 0 })
-    assert.deepEqual(pushCall.body, { workspaceId: 'w1', id: 'REQ-1' })
-    assert.equal(toasts.some(function (toast) { return toast.text === 'project.worktrees.pushed' }), true)
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
-})
-test('worktree remove button opens a confirm modal and calls the remove endpoint', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  const toasts = []
-  anyGlobal.fetch = async function (url, init) {
-    const target = String(url)
-    calls.push({ url: target, method: init.method, body: init.body ? JSON.parse(init.body) : null })
-    let value = {}
-    if (target.indexOf('/project/worktree/remove') > 0) {
-      value = {
-        removed: true, branch: worktreeRowData.branch,
-        path: worktreeRowData.path, requirementId: worktreeRowData.requirementId,
-      }
-    } else if (target.indexOf('/project/worktrees') > 0) {
-      value = Object.assign({}, worktreesData, { worktrees: [] })
-    }
-    return { status: 200, json: async function () { return { ok: true, value: value } } }
-  }
-  try {
-    mockWorktrees({
-      list: {
-        loading: false, error: '', key: 'w1',
-        data: Object.assign({}, worktreesData, {
-          worktrees: [Object.assign({}, worktreeRowData, { dirty: false, changesCount: 0 })],
-        }),
-      },
-    })
-    const props = worktreeProps({
-      showToast: function (kind, text) { toasts.push({ kind: kind, text: text }) },
-    })
-    let nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    const open = findButton(nodes, 'project.worktrees.remove')
-    assert.equal(open.props.disabled, false)
-    const removePromise = open.props.onClick()
-    act(() => closeDialog(true))
-    await removePromise
-    const removeCall = calls.find(function (call) {
-      return call.url.indexOf('/project/worktree/remove') > 0
-    })
-    assert.equal(Boolean(removeCall), true)
-    assert.equal(removeCall.method, 'POST')
-    assert.deepEqual(removeCall.body, { workspaceId: 'w1', id: 'REQ-1' })
-    assert.equal(toasts.some(function (toast) {
-      return toast.text === 'project.worktrees.removed'
-    }), true)
-    await flushAsyncWork()
-    assert.equal(findButton(nodes, 'action.delete'), undefined)
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
-})
-test('confirm commit routes worktree tasks to the worktree confirm endpoint', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  anyGlobal.fetch = async function (url, init) {
-    const target = String(url)
-    calls.push({ url: target, method: init.method, body: init.body ? JSON.parse(init.body) : null })
-    let value = {}
-    if (target.indexOf('/project/worktree/commit/confirm') > 0) {
-      value = {
-        task: Object.assign({}, worktreeCommitTask, { status: 'succeeded' }),
-        commit: { hash: 'cccccccccccc', short: 'ccccccc', subject: 'feat: worktree change' },
-        pushed: false, warning: '',
-      }
-    } else if (target.indexOf('/project/overview') > 0) {
-      value = overviewData
-    } else if (target.indexOf('/project/tasks') > 0) {
-      value = { tasks: [] }
-    } else if (target.indexOf('/project/worktrees') > 0) {
-      value = worktreesData
-    } else {
-      value = stateData
-    }
-    return { status: 200, json: async function () { return { ok: true, value: value } } }
-  }
-  try {
-    act(() => uiStore.set({
-      view: 'project', selectedProjectId: 'w1', selectedRequirement: null, activeTab: 'worktrees',
-    }))
-    cleanup()
-    mockDevbench({ tasks: [worktreeCommitTask] })
-    respondOnce('/project/worktrees', worktreesData)
-    let nodes = await render({ type: RequirementsPage, props: { t, useSessions: undefined }, children: [] })
-    await findButton(nodes, 'project.worktrees.viewPreview').props.onClick()
-    nodes = currentNodes()
-    await nodes.find(node => node.type === 'textarea').props.onChange({ target: { value: 'feat: worktree change' } })
-    nodes = currentNodes()
-    const modalText = textOf(nodes, []).join(' ')
-    assert.equal(modalText.indexOf('project.commit.confirm.worktreeHint') >= 0, true)
-    assert.equal(modalText.indexOf(worktreeRowData.path) >= 0, true)
-    const confirmButton = findButton(nodes, 'project.commit.confirm.action')
-    assert.equal(Boolean(confirmButton), true)
-    await confirmButton.props.onClick()
-    const call = calls.find(function (item) {
-      return item.url.indexOf('/project/worktree/commit/confirm') > 0
-    })
-    assert.equal(Boolean(call), true)
-    assert.deepEqual(call.body, { workspaceId: 'w1', taskId: 'wt1', message: 'feat: worktree change' })
-    assert.equal(calls.some(function (item) { return item.url.indexOf('/project/commit/confirm') > 0 }), false)
-    nodes = await render({ type: RequirementsPage, props: { t: t, useSessions: undefined }, children: [] })
-    assert.equal(textOf(nodes, []).join(' ').indexOf('project.worktrees.commitSuccess') >= 0, true)
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
-})
-test('worktree tab creates enabled-but-absent worktrees from the row', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  const toasts = []
-  const changed = []
-  const absentRow = {
-    requirementId: 'REQ-2', title: 'Absent requirement', status: 'new',
-    state: 'absent', created: false, exists: false,
-    path: '/Users/me/.dsh-devbench/worktrees/w1-REQ-2',
-    branch: 'devbench/REQ-2', base: 'main', dirty: false, changesCount: 0,
-    statusKnown: true, ahead: 0, behind: 0, aheadKnown: true,
-    lastCommit: null, upstream: null, remote: 'origin', remotes: ['origin'],
-    canCreate: true, canPrune: false,
-  }
-  anyGlobal.fetch = async function (url, init) {
-    const target = String(url)
-    calls.push({ url: target, method: init.method, body: init.body ? JSON.parse(init.body) : null })
-    let value = {}
-    if (target.indexOf('/project/worktree/create') > 0) {
-      value = {
-        worktree: { enabled: true, exists: true, path: absentRow.path, branch: absentRow.branch },
-        requirement: Object.assign({}, summary, { id: 'REQ-2', worktree: true }),
-      }
-    } else if (target.indexOf('/project/worktrees') > 0) {
-      value = Object.assign({}, worktreesData, { worktrees: [worktreeRowData] })
-    }
-    return { status: 200, json: async function () { return { ok: true, value: value } } }
-  }
-  try {
-    mockWorktrees({
-      list: {
-        loading: false, error: '', key: 'w1',
-        data: Object.assign({}, worktreesData, { worktrees: [absentRow] }),
-      },
-    })
-    const props = worktreeProps({
-      showToast: function (kind, text) { toasts.push({ kind: kind, text: text }) },
-      onChanged: function () { changed.push(true) },
-      onGoRequirements: noop,
-    })
-    const nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    const text = textOf(nodes, []).join(' ')
-    assert.equal(text.indexOf('project.worktrees.notCreated') >= 0, true)
-    assert.equal(text.indexOf('project.worktrees.absentHint') >= 0, true)
-    await findButton(nodes, 'project.worktrees.create').props.onClick()
-    const call = calls.find(function (item) {
-      return item.url.indexOf('/project/worktree/create') > 0
-    })
-    assert.equal(Boolean(call), true)
-    assert.equal(call.method, 'POST')
-    assert.deepEqual(call.body, { workspaceId: 'w1', id: 'REQ-2' })
-    assert.equal(changed.length, 1)
-    assert.equal(toasts.some(function (toast) {
-      return toast.text === 'project.worktrees.created'
-    }), true)
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
-})
-test('worktree tab cleans missing worktree registrations', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
-  const toasts = []
-  const missingRow = Object.assign({}, worktreeRowData, {
-    state: 'missing', created: true, exists: false, dirty: false, changesCount: 0,
-    canCreate: false, canPrune: true,
-  })
-  anyGlobal.fetch = async function (url, init) {
-    const target = String(url)
-    calls.push({ url: target, method: init.method, body: init.body ? JSON.parse(init.body) : null })
-    let value = {}
-    if (target.indexOf('/project/worktree/prune') > 0) {
-      value = { pruned: [{ requirementId: 'REQ-1', path: worktreeRowData.path, branch: worktreeRowData.branch }] }
-    } else if (target.indexOf('/project/worktrees') > 0) {
-      value = Object.assign({}, worktreesData, { worktrees: [missingRow] })
-    }
-    return { status: 200, json: async function () { return { ok: true, value: value } } }
-  }
-  try {
-    mockWorktrees({
-      list: {
-        loading: false, error: '', key: 'w1',
-        data: Object.assign({}, worktreesData, { worktrees: [missingRow] }),
-      },
-    })
-    const props = worktreeProps({
-      showToast: function (kind, text) { toasts.push({ kind: kind, text: text }) },
-      onChanged: noop,
-    })
-    const nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    const prune = findButton(nodes, 'project.worktrees.pruneSingle')
-    assert.equal(Boolean(prune), true)
-    const promise = prune.props.onClick()
-    act(() => closeDialog(true))
-    await promise
-    const call = calls.find(function (item) {
-      return item.url.indexOf('/project/worktree/prune') > 0
-    })
-    assert.equal(Boolean(call), true)
-    assert.deepEqual(call.body, { workspaceId: 'w1', id: 'REQ-1' })
-    assert.equal(toasts.some(function (toast) {
-      return toast.text === 'project.worktrees.pruned'
-    }), true)
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
-})
-test('worktree quick actions open the requirement and external launchers', async function () {
-  const originalFetch = globalThis.fetch
-  const calls = []
+  const created = []
   const opened = []
-  anyGlobal.fetch = async function (url, init) {
-    const target = String(url)
-    calls.push({ url: target, method: init.method, body: init.body ? JSON.parse(init.body) : null })
-    let value: any = { opened: true, path: worktreeRowData.path, target: 'vscode' }
-    if (target.indexOf('/project/worktrees') > 0) value = worktreesData
-    return { status: 200, json: async function () { return { ok: true, value: value } } }
-  }
-  try {
-    mockWorktrees()
-    const props = worktreeProps({
-      openTargets: ['vscode', 'system'],
-      onOpenRequirement: function (workspaceId, requirementId) {
-        opened.push({ workspaceId: workspaceId, requirementId: requirementId })
-      },
-      showToast: noop,
-    })
-    let nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    const launcher = nodes.find(function (node) {
-      return node.type === 'button' && node.props && node.props.title === 'project.worktrees.openIn'
-    })
-    assert.equal(Boolean(launcher), true)
-    await launcher.props.onClick()
-    const revealCall = calls.find(function (item) {
-      return item.url.indexOf('/project/worktree/reveal') > 0
-    })
-    assert.equal(Boolean(revealCall), true)
-    assert.deepEqual(revealCall.body, { workspaceId: 'w1', id: 'REQ-1', target: 'vscode' })
+  setRuntimeContext({
+    effect: noop,
+    locale: { bind: () => t, register: () => noop },
+    slots: { inject: noop, register: () => noop },
+    layout: { selectPanel: noop },
+    uiWorkspace: { openSession(id) { opened.push(id) }, pickDirectory: noop },
+    sessions: { async create(options) { created.push(options); return 'session-wt' } },
+    remote: { session: { async prompt() { return { ok: true, value: undefined } }, rename: async () => ({ ok: true, value: undefined }) } },
+  } as any)
+  let nodes = await render({
+    type: ProjectWorktrees,
+    props: worktreesProps({ openTargets: ['system', 'iterm'] }),
+    children: [],
+  })
+  const text = textOf(nodes, []).join(' ')
+  assert.equal(text.indexOf('/Users/me/project/.agents/worktrees/fix-x') >= 0, true)
+  assert.equal(text.indexOf('fix-x') >= 0, true)
+  assert.equal(text.indexOf('project.worktrees.directory') >= 0, true)
+  assert.equal(text.indexOf('project.worktrees.project') >= 0, true)
+  assert.equal(text.indexOf('project.worktrees.dirty') >= 0, true)
+  assert.equal(text.indexOf('project.worktrees.clean') >= 0, true)
+  assert.equal(Boolean(findButton(nodes, 'project.worktrees.openDirectory')), true)
+  assert.equal(Boolean(findButton(nodes, 'project.worktrees.openIterm')), true)
+  const sessionButtons = nodes.filter(function (node) {
+    return node.type === 'button' && textOf(node, []).join(' ').indexOf('project.worktrees.newSession') >= 0
+  })
+  assert.equal(sessionButtons.length, 2)
+  await act(async () => { await sessionButtons[1].props.onClick() })
+  assert.deepEqual(created, [{ cwd: '/Users/me/project/.agents/worktrees/fix-x' }])
+  assert.deepEqual(sessionBodies, [{
+    workspaceId: 'w1', path: '/Users/me/project/.agents/worktrees/fix-x', sessionId: 'session-wt',
+  }])
+  assert.deepEqual(opened, ['session-wt'])
 
-    nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    const openRequirement = findButton(nodes, 'project.worktrees.openRequirement')
-    assert.equal(Boolean(openRequirement), true)
-    openRequirement.props.onClick()
-    assert.deepEqual(opened, [{ workspaceId: 'w1', requirementId: 'REQ-1' }])
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
+  const openButtons = nodes.filter(function (node) {
+    return node.type === 'button' && textOf(node, []).join(' ').indexOf('project.worktrees.openDirectory') >= 0
+  })
+  assert.equal(openButtons.length, 2)
+  await act(async () => { await openButtons[1].props.onClick() })
+  assert.deepEqual(openBodies, [{
+    workspaceId: 'w1', path: '/Users/me/project/.agents/worktrees/fix-x', target: 'system',
+  }])
 })
-test('stale worktree preview errors offer a re-preview action', async function () {
-  const originalFetch = globalThis.fetch
-  const toasts = []
-  anyGlobal.fetch = async function () {
-    return {
-      status: 409,
-      json: async function () {
-        return { ok: false, error: { code: 'stale-preview', message: '提交预览已过期' } }
-      },
+
+test('worktree tab creates a worktree through a DSH worktree session', async function () {
+  cleanup()
+  const createBodies = []
+  mockApi(function (url, init) {
+    if (url.pathname.endsWith('/project/worktrees')) return worktreesData
+    if (url.pathname.endsWith('/project/worktree/create')) {
+      createBodies.push(JSON.parse(String(init.body)))
+      return { prompt: 'PROMPT enter_worktree', workspaceId: 'w1' }
     }
-  }
-  try {
-    mockWorktrees({
-      list: {
-        loading: false, error: '', key: 'w1',
-        data: Object.assign({}, worktreesData, {
-          worktrees: [Object.assign({}, worktreeRowData, { state: 'ready' })],
-        }),
-      },
-    })
-    const props = worktreeProps({
-      showToast: function (kind, text, options) {
-        toasts.push({ kind: kind, text: text, options: options || {} })
-      },
-    })
-    const nodes = await render({ type: ProjectWorktrees, props: props, children: [] })
-    await findButton(nodes, 'project.worktrees.commit').props.onClick()
-    const stale = toasts.find(function (toast) {
-      return toast.text === '提交预览已过期'
-    })
-    assert.equal(Boolean(stale), true)
-    assert.equal(stale.options.actionLabel, 'project.worktrees.repreview')
-    assert.equal(typeof stale.options.onAction, 'function')
-  } finally {
-    anyGlobal.fetch = originalFetch
-  }
+    return {}
+  })
+  const created = []
+  const prompts = []
+  const opened = []
+  setRuntimeContext({
+    effect: noop,
+    locale: { bind: () => t, register: () => noop },
+    slots: { inject: noop, register: () => noop },
+    layout: { selectPanel: noop },
+    uiWorkspace: { openSession(id) { opened.push(id) }, pickDirectory: noop },
+    sessions: { async create(options) { created.push(options); return 'session-create' } },
+    remote: { session: {
+      async prompt(options) { prompts.push(options.content[0].text); return { ok: true, value: undefined } },
+      rename: async () => ({ ok: true, value: undefined }),
+    } },
+  } as any)
+  let nodes = await render({ type: ProjectWorktrees, props: worktreesProps(), children: [] })
+  const createButton = nodes.find(function (node) {
+    return node.type === 'button' && textOf(node, []).join(' ') === 'project.worktrees.create'
+  })
+  assert.equal(Boolean(createButton), true)
+  await act(async () => { await createButton.props.onClick() })
+  nodes = await render({ type: ProjectWorktrees, props: worktreesProps(), children: [] })
+  const nameInput = nodes.find(function (node) { return node.type === 'input' })
+  assert.equal(Boolean(nameInput), true)
+  nameInput.props.onChange({ target: { value: 'fix-x' } })
+  nodes = await render({ type: ProjectWorktrees, props: worktreesProps(), children: [] })
+  const confirm = nodes.filter(function (node) {
+    return node.type === 'button' &&
+      textOf(node, []).join(' ').indexOf('project.worktrees.create') >= 0 &&
+      String(node.props.className || '').indexOf('primary') >= 0
+  }).pop()
+  assert.equal(Boolean(confirm), true)
+  await act(async () => { await confirm.props.onClick() })
+  assert.deepEqual(createBodies, [{ workspaceId: 'w1', base: 'main', name: 'fix-x' }])
+  assert.deepEqual(created, [{ workspaceId: 'w1' }])
+  assert.equal(prompts.length, 1)
+  assert.equal(prompts[0].indexOf('enter_worktree') >= 0, true)
+  assert.deepEqual(opened, ['session-create'])
 })
+
 test('sidebar click on the selected project leaves home for the project overview', async function () {
   const originalFetch = globalThis.fetch
   anyGlobal.fetch = async function (url) {
@@ -2625,7 +2237,7 @@ test('workspace changes panel disables actions without changes, upstream or remo
   assert.equal(findButton(nodes, 'tabs.overview.pull').props.disabled, true)
   assert.equal(findButton(nodes, 'tabs.overview.pull').props.title, 'tabs.overview.workspace.noRemote')
   assert.equal(findButton(nodes, 'tabs.overview.manualCommit').props.disabled, true)
-  assert.equal(findButton(nodes, 'tabs.overview.manualCommit').props.title, 'project.worktrees.noChanges')
+  assert.equal(findButton(nodes, 'tabs.overview.manualCommit').props.title, 'project.ai.clean')
   assert.equal(findButton(nodes, 'tabs.overview.push').props.disabled, true)
   assert.equal(findButton(nodes, 'tabs.overview.push').props.title, 'tabs.overview.workspace.noRemote')
 

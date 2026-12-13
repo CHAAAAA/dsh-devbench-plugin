@@ -25,7 +25,7 @@ export function SettingsView(props: {
   const serverCommit = typeof config.commitPromptTemplate === 'string' ? config.commitPromptTemplate : ''
   const serverOrganize = typeof config.organizePromptTemplate === 'string' ? config.organizePromptTemplate : ''
   const serverDiscussion = typeof config.discussionPromptTemplate === 'string' ? config.discussionPromptTemplate : ''
-  const serverWorktree = typeof config.worktreeRoot === 'string' ? config.worktreeRoot : ''
+  const serverCommands = typeof config.customCommands === 'string' ? config.customCommands : ''
   const serverAutoOpenSidebar = config.autoOpenSidebar === true
   const [draftRoot, setDraftRoot] = useState(serverRoot)
   const [template, setTemplate] = useState(serverTemplate)
@@ -33,7 +33,7 @@ export function SettingsView(props: {
   const [commitTemplate, setCommitTemplate] = useState(serverCommit)
   const [organizeTemplate, setOrganizeTemplate] = useState(serverOrganize)
   const [discussionTemplate, setDiscussionTemplate] = useState(serverDiscussion)
-  const [worktreeRoot, setWorktreeRoot] = useState(serverWorktree)
+  const [commandsText, setCommandsText] = useState(serverCommands)
   const [autoOpenSidebar, setAutoOpenSidebar] = useState(serverAutoOpenSidebar)
   const [gitState, setGitState] = useState<{ loading: boolean; error: string; data: GitStatus | null }>({ loading: false, error: '', data: null })
   const [commitMessage, setCommitMessage] = useState(t('detail.git.defaultMessage'))
@@ -43,7 +43,7 @@ export function SettingsView(props: {
   const busyRef = useRef(false)
   const gitSeqRef = useRef<{ seq: number } | null>(null)
   if (!gitSeqRef.current) gitSeqRef.current = { seq: 0 }
-  const baselineRef = useRef<{ root: string; template: string; review: string; commit: string; organize: string; discussion: string; worktree: string; autoOpen: boolean } | null>(null)
+  const baselineRef = useRef<{ root: string; template: string; review: string; commit: string; organize: string; discussion: string; autoOpen: boolean; commands: string } | null>(null)
   const leaveRef = useRef(null)
 
   const baseline = baselineRef.current || {
@@ -53,8 +53,8 @@ export function SettingsView(props: {
     commit: serverCommit,
     organize: serverOrganize,
     discussion: serverDiscussion,
-    worktree: serverWorktree.trim(),
     autoOpen: serverAutoOpenSidebar,
+    commands: serverCommands,
   }
   const rootDirty = draftRoot.trim() !== baseline.root
   const templateDirty = template !== baseline.template
@@ -62,10 +62,10 @@ export function SettingsView(props: {
   const commitDirty = commitTemplate !== baseline.commit
   const organizeDirty = organizeTemplate !== baseline.organize
   const discussionDirty = discussionTemplate !== baseline.discussion
-  const worktreeDirty = worktreeRoot.trim() !== baseline.worktree
   const autoOpenDirty = autoOpenSidebar !== baseline.autoOpen
+  const commandsDirty = commandsText !== baseline.commands
   const dirty = rootDirty || templateDirty || reviewDirty || commitDirty ||
-    organizeDirty || discussionDirty || worktreeDirty || autoOpenDirty
+    organizeDirty || discussionDirty || autoOpenDirty || commandsDirty
 
   function toast(kind, text) {
     if (typeof props.showToast === 'function') props.showToast(kind, text)
@@ -107,8 +107,8 @@ export function SettingsView(props: {
       commit: serverCommit,
       organize: serverOrganize,
       discussion: serverDiscussion,
-      worktree: serverWorktree.trim(),
       autoOpen: serverAutoOpenSidebar,
+      commands: serverCommands,
     }
     setDraftRoot(serverRoot)
     setTemplate(serverTemplate)
@@ -116,8 +116,8 @@ export function SettingsView(props: {
     setCommitTemplate(serverCommit)
     setOrganizeTemplate(serverOrganize)
     setDiscussionTemplate(serverDiscussion)
-    setWorktreeRoot(serverWorktree)
     setAutoOpenSidebar(serverAutoOpenSidebar)
+    setCommandsText(serverCommands)
     setError('')
   }
   function reviewTemplateProblem() {
@@ -135,20 +135,7 @@ export function SettingsView(props: {
     return organizeTemplate.indexOf('{workspaceId}') >= 0 ? '' : t('settings.organizeTemplate.invalid')
   }
   function confirmPathChanges() {
-    function confirmWorktreeChange() {
-      if (!worktreeDirty) return Promise.resolve(true)
-      return confirmDialog({
-        title: t('settings.worktree.change.title'),
-        body: t('settings.worktree.change.body', {
-          old: serverWorktree.trim() || '—',
-          new: worktreeRoot.trim() || '—',
-        }),
-        detail: t('settings.worktree.change.impact'),
-        confirmText: t('settings.pathChange.confirm'),
-        tone: 'danger',
-      })
-    }
-    if (!rootDirty) return confirmWorktreeChange()
+    if (!rootDirty) return Promise.resolve(true)
     return confirmDialog({
       title: t('settings.root.change.title'),
       body: t('settings.root.change.body', {
@@ -158,15 +145,11 @@ export function SettingsView(props: {
       detail: t('settings.root.change.impact'),
       confirmText: t('settings.pathChange.confirm'),
       tone: 'danger',
-    }).then(function (confirmed) {
-      if (confirmed !== true) return false
-      return confirmWorktreeChange()
     })
   }
   function performSave() {
     if (!begin()) return Promise.resolve(false)
     const rootValue = draftRoot.trim()
-    const worktreeValue = worktreeRoot.trim()
     return saveConfig({
       rootDir: rootValue,
       promptTemplate: template,
@@ -174,8 +157,8 @@ export function SettingsView(props: {
       commitPromptTemplate: commitTemplate,
       organizePromptTemplate: organizeTemplate,
       discussionPromptTemplate: discussionTemplate,
-      worktreeRoot: worktreeValue,
       autoOpenSidebar: autoOpenSidebar,
+      customCommands: commandsText,
     }).then(function () {
       end()
       baselineRef.current = {
@@ -185,8 +168,8 @@ export function SettingsView(props: {
         commit: commitTemplate,
         organize: organizeTemplate,
         discussion: discussionTemplate,
-        worktree: worktreeValue,
         autoOpen: autoOpenSidebar,
+        commands: commandsText,
       }
       cacheAutoOpenSidebar(autoOpenSidebar)
       setError('')
@@ -247,8 +230,8 @@ export function SettingsView(props: {
       commit: serverCommit,
       organize: serverOrganize,
       discussion: serverDiscussion,
-      worktree: serverWorktree.trim(),
       autoOpen: serverAutoOpenSidebar,
+      commands: serverCommands,
     }
     setDraftRoot(serverRoot)
     setTemplate(serverTemplate)
@@ -256,9 +239,9 @@ export function SettingsView(props: {
     setCommitTemplate(serverCommit)
     setOrganizeTemplate(serverOrganize)
     setDiscussionTemplate(serverDiscussion)
-    setWorktreeRoot(serverWorktree)
     setAutoOpenSidebar(serverAutoOpenSidebar)
-  }, [serverRoot, serverTemplate, serverReview, serverCommit, serverOrganize, serverDiscussion, serverWorktree, serverAutoOpenSidebar])
+    setCommandsText(serverCommands)
+  }, [serverRoot, serverTemplate, serverReview, serverCommit, serverOrganize, serverDiscussion, serverAutoOpenSidebar, serverCommands])
   useEffect(function () {
     if (dirty !== true) return undefined
     function guard() {
@@ -278,14 +261,6 @@ export function SettingsView(props: {
     if (!ctx || !ctx.uiWorkspace || typeof ctx.uiWorkspace.pickDirectory !== 'function') return
     ctx.uiWorkspace.pickDirectory().then(function (picked) {
       if (picked) setDraftRoot(picked)
-    }).catch(function (err) { setError(errorText(err)) })
-  }
-  function pickWorktreeDirectory() {
-    if (busyRef.current) return
-    const ctx = props.runtimeCtx
-    if (!ctx || !ctx.uiWorkspace || typeof ctx.uiWorkspace.pickDirectory !== 'function') return
-    ctx.uiWorkspace.pickDirectory().then(function (picked) {
-      if (picked) setWorktreeRoot(picked)
     }).catch(function (err) { setError(errorText(err)) })
   }
   function resetReviewTemplate() {
@@ -529,21 +504,15 @@ export function SettingsView(props: {
         t('settings.discussionTemplate.reset')),
       h('button', { className: 'devbench-btn primary', disabled: busy, onClick: function () { saveDraft() } },
         busy ? t('settings.saving') : t('settings.save'))))
-  const defaultWorktreeRoot = typeof config.defaultWorktreeRoot === 'string' ? config.defaultWorktreeRoot : ''
-  const worktreeRootSection = h('div', { className: 'devbench-section' },
-    h('div', { className: 'devbench-section-title' }, t('settings.worktree.root')),
-    h('div', { className: 'devbench-inline' },
-      h('input', {
-        className: 'devbench-input devbench-mono', style: { flex: '1 1 320px' },
-        value: worktreeRoot, disabled: busy,
-        placeholder: defaultWorktreeRoot,
-        onChange(event) { setWorktreeRoot(event.target.value) },
-      }),
-      h('button', { className: 'devbench-btn', disabled: busy, onClick: pickWorktreeDirectory },
-        t('settings.worktree.pick'))),
-    h('div', { className: 'devbench-hint' }, t('settings.worktree.root.hint', { path: defaultWorktreeRoot })),
-    h('div', { className: 'devbench-hint' },
-      t('settings.worktree.default') + ': ' + (defaultWorktreeRoot || '-')),
+  const commandsSection = h('div', { className: 'devbench-section' },
+    h('div', { className: 'devbench-section-title' }, t('settings.commands')),
+    h('textarea', {
+      className: 'devbench-textarea devbench-mono', rows: 8, value: commandsText,
+      disabled: busy,
+      placeholder: '-------\n[name]: review\n[desc]: 按评审格式检查未提交改动\n[prompt]: 请按 DevBench 评审格式检查当前未提交改动\n-------\n[name]: deploy\n[desc]: 部署说明\n[prompt]: 请说明当前项目的部署步骤：\n  1. 构建\n  2. 发布 {input}',
+      onChange(event) { setCommandsText(event.target.value) },
+    }),
+    h('div', { className: 'devbench-hint' }, t('settings.commands.hint')),
     h('div', { className: 'devbench-inline', style: { marginTop: '10px' } },
       h('button', { className: 'devbench-btn primary', disabled: busy, onClick: function () { saveDraft() } },
         busy ? t('settings.saving') : t('settings.save'))))
@@ -570,6 +539,6 @@ export function SettingsView(props: {
     commitTemplateSection,
     organizeTemplateSection,
     discussionTemplateSection,
-    worktreeRootSection,
+    commandsSection,
     gitSection())
 }

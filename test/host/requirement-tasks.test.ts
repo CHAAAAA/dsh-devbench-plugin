@@ -39,12 +39,11 @@ function fakeAgent(status) {
   }
 }
 
-async function createRequirement(harness: any, workspaceId: any, title: any, worktree?: any) {
+async function createRequirement(harness: any, workspaceId: any, title: any) {
   const created = expectOk(await harness.request('POST', '/requirement/create', {
     workspaceId,
     title,
     body: '# ' + title + '\n',
-    worktree: worktree === true,
   }))
   return created.requirement
 }
@@ -206,18 +205,17 @@ test('historical requirement sessions are exposed as derived tasks and count tow
   }
 })
 
-test('recorded requirement tasks win over derived rows and keep the worktree project path', async function () {
+test('recorded requirement tasks win over derived rows and keep the project path', async function () {
   const { harness, project, live } = await setup()
   try {
-    const requirement = await createRequirement(harness, project.workspaceId, 'Worktree Requirement', true)
+    const requirement = await createRequirement(harness, project.workspaceId, 'Recorded Requirement')
     const executed = expectOk(await harness.request('POST', '/requirement/execute', {
       workspaceId: project.workspaceId,
       id: requirement.id,
       markRunning: false,
     }))
-    assert.equal(executed.worktree.enabled, true)
-    assert.equal(executed.worktree.exists, true)
-    const sessionId = 'session-worktree-1'
+    assert.equal(Object.prototype.hasOwnProperty.call(executed, 'cwd'), false)
+    const sessionId = 'session-recorded-1'
     live.set(sessionId, fakeAgent('idle'))
     await linkSession(harness, project.workspaceId, requirement.id, sessionId)
 
@@ -226,7 +224,7 @@ test('recorded requirement tasks win over derived rows and keep the worktree pro
       id: requirement.id,
       sessionId: sessionId,
     })).task
-    assert.equal(await canonical(recorded.projectPath), await canonical(executed.worktree.path))
+    assert.equal(await canonical(recorded.projectPath), await canonical(project.projectPath))
     await waitForRequirementTask(recorded.id)
 
     const tasks = await listTasks(harness, project.workspaceId)
